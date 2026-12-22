@@ -1,5 +1,5 @@
 import json, os, subprocess, threading, time, re, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline_lib import find_ffmpeg
 import numpy as np
 import torch
