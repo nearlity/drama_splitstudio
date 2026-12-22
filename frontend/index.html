@@ -390,6 +390,12 @@ async function loadLibDetail(){
  }
  if(SEL>=SRC.length||SEL<0)SEL=SRC.length?0:-1;
  renderHero();renderSources();renderDetail();
+ // 自动发现进行中的任务并挂进度轮询（页面刷新/他人触发也能看到进度条）
+ for(let i=0;i<SRC.length;i++){
+  const s=SRC[i];
+  if(s.status==='scanning')startScanPoll(i);
+  else if(CHECKS[s.path]&&CHECKS[s.path].verdict==='running')startCheckPoll(i);
+ }
  await ensureSegs(false);
  renderDetail();
  let acc=SEGS.filter(x=>x.accepted).length;
@@ -567,17 +573,20 @@ async function runCheck(i){
 function runCheckSel(){if(SEL>=0)runCheck(SEL)}
 async function pollCheck(i,enc){
  const s=SRC[i];
- let j;
- try{ j=await ssJson('/api/libcheck/status?path='+enc); }
- catch(e){ POLL[s.path]=null; if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i); return }
- if(j.running){
-  const st=j.pstate||null;
-  const msg=(st&&st.msg?st.msg.replace(/^\[[^\]]*\]\s*/,''):(j.progress||'检测中…').replace(/^\[[^\]]*\]\s*/,''));
-  POLL[s.path]={pct:(st&&st.overall!=null)?st.overall:(st&&st.ind?50:0),text:msg};
-  if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
-  setTimeout(()=>pollCheck(i,enc),1200);
-  return;
- }
+ if(CHK_LOOP[s.path])return; CHK_LOOP[s.path]=1;
+ try{
+  let j;
+  while(true){
+   try{ j=await ssJson('/api/libcheck/status?path='+enc); }
+   catch(e){ POLL[s.path]=null; if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i); return }
+   if(!j.running)break;
+   const st=j.pstate||null;
+   const msg=(st&&st.msg?st.msg.replace(/^\[[^\]]*\]\s*/,''):(j.progress||'检测中…').replace(/^\[[^\]]*\]\s*/,''));
+   POLL[s.path]={pct:(st&&st.overall!=null)?st.overall:(st&&st.ind?50:0),text:msg};
+   if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
+   await new Promise(r=>setTimeout(r,1200));
+  }
+ }finally{delete CHK_LOOP[s.path]}
  POLL[s.path]=null;
  await loadLibDetail();
  const v=CHECKS[s.path]&&CHECKS[s.path].verdict;
@@ -592,26 +601,42 @@ async function startScan(i){
  $('sbd_'+i).innerHTML=badgesHtml(i);
  pollScan(i);
 }
+const SCAN_LOOP={},CHK_LOOP={};
+function startScanPoll(i){
+ const s=SRC[i];if(!s||SCAN_LOOP[s.path])return;
+ if(!POLL[s.path])POLL[s.path]={pct:5,text:'分片中…'};
+ if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
+ pollScan(i).finally(()=>{delete POLL[s.path]});
+}
+function startCheckPoll(i){
+ const s=SRC[i];if(!s||CHK_LOOP[s.path])return;
+ if(!POLL[s.path])POLL[s.path]={pct:5,text:'检测中…'};
+ if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
+ pollCheck(i,encodeURIComponent(s.path)).finally(()=>{delete POLL[s.path]});
+}
 async function pollScan(i){
  const s=SRC[i];
- let j;
+ if(SCAN_LOOP[s.path])return; SCAN_LOOP[s.path]=1;
  try{
-  const r=await ssFetch('/api/status/'+s.id);j=await r.json();
- }catch(e){setTimeout(()=>pollScan(i),2000);return}
- const src=j.source||{};
- SRC[i]=Object.assign(SRC[i],src);
- if(src.status==='scanning'){
-  const pt=scanPct(src.progress);
-  POLL[s.path]={pct:pt[0],text:pt[1]+'｜'+((j.log_tail||'').slice(-70))};
-  if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
-  if(SEL===i){renderDetail();$('detFile').textContent=(src.progress||'')+'｜'+j.log_tail}
-  setTimeout(()=>pollScan(i),2000);
-  return;
- }
+  let j;
+  while(true){
+   try{
+    const r=await ssFetch('/api/status/'+s.id);j=await r.json();
+   }catch(e){await new Promise(r=>setTimeout(r,2000));continue}
+   const src=j.source||{};
+   SRC[i]=Object.assign(SRC[i],src);
+   if(src.status!=='scanning')break;
+   const pt=scanPct(src.progress);
+   POLL[s.path]={pct:pt[0],text:pt[1]+'｜'+((j.log_tail||'').slice(-70))};
+   if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
+   if(SEL===i){renderDetail();$('detFile').textContent=(src.progress||'')+'｜'+j.log_tail}
+   await new Promise(r=>setTimeout(r,2000));
+  }
+ }finally{delete SCAN_LOOP[s.path]}
  POLL[s.path]=null;
  delete SEGCACHE[s.id];
  await loadLibDetail();
- toast('分片结束：'+(src.status||''));
+ toast('分片结束：'+(SRC[i].status||''));
 }
 async function stopScan(i){
  await ssJson('/api/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src_id:SRC[i].id})});
