@@ -218,8 +218,6 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=section-head>
 <div><h2>源视频 / 分集</h2><div class=sub id=srcSub></div></div>
 <div style="display:flex;gap:8px">
-<button class=btn onclick="importDir()">📂 导入片库目录</button>
-<a class=btn href="/sources.html" style="display:inline-flex;align-items:center;text-decoration:none">⬆ 上传源影片</a>
 <button class="btn primary" onclick="showAssoc()">🔗 关联片源</button>
 </div>
 </div>
@@ -255,7 +253,6 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=panel-head><h3>操作</h3></div>
 <div class=panel-body>
 <div class=opt-row><span class=k>在线播放</span><button class="btn sm" onclick="playSel()">▶ 播放</button></div>
-<div class=opt-row><span class=k>导入目录已有文件</span><button class="btn sm" onclick="importDir()">📂 导入</button></div>
 <div class=opt-row><span class=k>解除与本片库的关联</span><button class="btn sm warn" onclick="unassocSel()">解除关联</button></div>
 <div class=notice>检片为片头快检（封装/画幅/分辨率/帧率/编码/字幕流）+ 抽样帧人工复核；分片在 GPU 上执行 TransNetV2 + YOLO。</div>
 </div>
@@ -267,35 +264,7 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 </div>
 </div>
 
-<div class=mask id=uploadMask><div class=modal>
-<div class=modal-head><h3>⬆ 添加源视频 → 片源库</h3>
-<span style="margin-left:auto;display:flex;gap:6px">
-<button class="btn sm" id=tabUp onclick="switchUpTab('up')">⬆ 本地上传</button>
-<button class="btn sm" id=tabMedia onclick="switchUpTab('media')">📚 媒体资源库</button>
-</span></div>
-<div class=modal-body>
-<div id=upTab>
-<div class=notice>上传到「片源库」并自动关联当前片库。支持 zip / mp4 / mkv；zip 自动抽取内部视频为多集片源；8MB 分片断点续传，适合 4K。</div>
-<label>选择文件</label><input type=file id=upfile multiple>
-<div id=upfiles></div>
-</div>
-<div id=mediaTab style="display:none">
-<div class=notice>从外挂媒体资源目录直接引用登记到片源库（不搬运文件）；zip 会抽取视频到片源库。已入库的文件会标灰并可过滤。</div>
-<label>媒体资源目录</label>
-<div style="display:flex;gap:8px"><select id=mediaDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
-<label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mediaOnlyNew onchange="renderMediaList()"> 只看未入库</label>
-<div id=mediaList style="max-height:320px;overflow:auto;margin-top:8px"></div>
-<div style="margin-top:10px;font-size:12px;color:var(--text-muted)">已选 <b id=mediaSelN>0</b> 项（<span id=mediaDirHint>在「⚙ 设置」里维护媒体资源目录</span>）</div>
-</div>
-</div>
-<div class=modal-foot>
-<button class=btn onclick="hideMask('uploadMask')">关闭</button>
-<button class="btn primary" id=upbtn onclick="startUpload()">开始上传</button>
-<button class="btn primary" id=mediaImportBtn style="display:none" onclick="importMedia()">登记所选 → 片源库并关联</button>
-</div>
-</div></div>
-
-<div class=mask id=assocMask><div class=modal style="width:560px">
+<div class=mask id=assocMask><div class="modal" style="width:680px">
 <div class=modal-head><h3>🔗 关联片源 → <span id=assocLibName style="color:var(--primary)"></span></h3></div>
 <div class=modal-body>
 <div class=notice>从片源库勾选要与当前片库关联的源长影片。没有想要的片源？去 <a href="/sources.html">片源库</a> 上传。</div>
@@ -332,7 +301,7 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <label>AI API 地址（OpenAI 兼容）</label><input id=c_base>
 <label>AI 模型名</label><input id=c_model>
 <label>AI API Key</label><input id=c_key type=password placeholder="***">
-<label>外挂媒体资源目录（每行一个，供「添加源视频 → 媒体资源库」扫描）</label>
+<label>外挂媒体资源目录（每行一个，供「片源库 → 本地识别」扫描）</label>
 <textarea id=c_media rows=3 placeholder="E:\BaiduNetdiskDownload&#10;\\NAS\media"></textarea>
 </div>
 <div class=modal-foot><button class=btn onclick="hideMask('cfgMask')">关闭</button><button class="btn primary" onclick="saveCfg()">保存</button></div>
@@ -492,7 +461,7 @@ function splitPill(s){
 }
 function renderSources(){
  const box=$('srcGrid');
- if(!SRC.length){box.innerHTML='<div class=empty style="grid-column:1/-1">本片库还没有源视频，点「⬆ 添加源视频」上传，或「📂 导入片库目录」</div>';return}
+ if(!SRC.length){box.innerHTML='<div class=empty style="grid-column:1/-1">本片库还没有关联源视频，点「🔗 关联片源」从片源库选用（源影片在「🎬 片源库」上传）</div>';return}
  box.innerHTML=SRC.map((s,i)=>{
   const ck=CHECKS[s.path];
   const th='<img src="/api/thumb?path='+encodeURIComponent(s.path)+'" loading=lazy>';
@@ -702,136 +671,6 @@ async function stopScan(i){
  await ssJson('/api/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src_id:SRC[i].id})});
  toast('已停止');loadLibDetail();
 }
-async function importDir(){
- if(!LIB)return;
- const j=await ssJson('/api/libraries/'+LIB.id+'/import',{method:'POST'});
- toast(j.added.length?('已导入 '+j.added.length+' 个文件'):'片库目录没有新文件可导入');
- loadLibDetail();
-}
-// ---------- upload ----------
-const CHUNK=8*1024*1024;
-function showUpload(){
- if(LIB&&LIB.type==='movie'&&SRC.length>=1){if(!confirm('该片库类型为「电影」，已有 '+SRC.length+' 个片源，仍要继续提交？'))return}
- $('upfile').value='';$('upfiles').innerHTML='';$('uploadMask').classList.add('show')}
-function hideUpload(){$('uploadMask').classList.remove('show')}
-function upRow(name){
- const d=document.createElement('div');d.className='uprow';
- d.innerHTML='<div style="font-weight:600;color:var(--text-bright)">'+esc(name)+'</div><div class=upbar><i style="width:0%"></i></div><div class=upst>等待上传</div>';
- $('upfiles').appendChild(d);return d}
-function setUp(row,percent,text,cls){
- row.querySelector('.upbar i').style.width=percent+'%';
- const st=row.querySelector('.upst');st.textContent=text;st.className='upst'+(cls?' '+cls:'')}
-async function startUpload(){
- if(!LIB){toast('请先选择片库');return}
- const files=[...$('upfile').files];
- if(!files.length){toast('请选择文件');return}
- const bad=files.find(f=>!/\.(zip|mp4|mkv)$/i.test(f.name));
- if(bad){toast('仅支持 zip / mp4 / mkv：'+bad.name);return}
- $('upbtn').disabled=true;
- for(const f of files){
-  const row=upRow(f.name);
-  try{
-   const init=await ssJson('/api/upload/init',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({lib_id:LIB.id,filename:f.name,size:f.size,chunk_size:CHUNK})});
-   const uid=init.upload_id,total=init.chunks;
-   let done=new Set(init.received||[]);
-   for(let i=0;i<total;i++){
-    if(done.has(i))continue;
-    let ok=false,lastErr=null;
-    for(let t=0;t<3&&!ok;t++){
-     try{
-      const buf=await f.slice(i*CHUNK,(i+1)*CHUNK).arrayBuffer();
-      await ssFetch('/api/upload/chunk?upload_id='+uid+'&index='+i,{method:'POST',body:buf});
-      ok=true;
-     }catch(e){lastErr=e;await new Promise(r=>setTimeout(r,1000*(t+1)))}
-    }
-    if(!ok)throw new Error('分片 '+i+' 上传失败，进度已保留，可重试续传');
-    setUp(row,Math.round(((i+1)/total)*100),'上传中 '+(i+1)+'/'+total+' 分片');
-   }
-   const doneJ=await ssJson('/api/upload/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({upload_id:uid})});
-   setUp(row,100,'完成：登记 '+doneJ.files+' 个片源','ok');
-  }catch(e){setUp(row,0,'失败：'+e.message,'err')}
- }
- $('upbtn').disabled=false;hideUpload();
- toast('上传任务结束');
- const j=await ssJson('/api/libraries');LIBS=j.items;LIB=LIBS.find(x=>x.id===LIB.id)||LIB;
- await loadLibDetail();renderLibList();
-}
-// ---------- 媒体资源库导入 ----------
-let MEDIA_ITEMS=[],UP_TAB='up';
-function showUpload(){
- if(LIB&&LIB.type==='movie'&&SRC.length>=1){if(!confirm('该片库类型为「电影」，已有 '+SRC.length+' 个片源，仍要继续提交？'))return}
- $('upfile').value='';$('upfiles').innerHTML='';$('uploadMask').classList.add('show');
- switchUpTab('up');
-}
-function switchUpTab(t){
- UP_TAB=t;
- $('upTab').style.display=t==='up'?'':'none';
- $('mediaTab').style.display=t==='media'?'':'none';
- $('upbtn').style.display=t==='up'?'':'none';
- $('mediaImportBtn').style.display=t==='media'?'':'none';
- $('tabUp').style.borderColor=t==='up'?'var(--primary)':'';
- $('tabMedia').style.borderColor=t==='media'?'var(--primary)':'';
- if(t==='media')loadMediaDirs();
-}
-async function loadMediaDirs(){
- const j=await ssJson('/api/config');
- const dirs=j.media_dirs||[];
- $('mediaDir').innerHTML=dirs.length?dirs.map(d=>'<option value="'+esc(d)+'">'+esc(d)+'</option>').join(''):'<option value="">（未配置）</option>';
- $('mediaDirHint').textContent=dirs.length?'扫描为递归 3 层，大目录可能需要数秒':'尚未配置媒体资源目录，请到「⚙ 设置」添加';
- $('mediaList').innerHTML='<div class=empty>'+(dirs.length?'点「扫描」列出影片文件':'请先在「⚙ 设置」里添加媒体资源目录')+'</div>';
- MEDIA_ITEMS=[];
- renderMediaSel();
-}
-async function scanMedia(){
- const dir=$('mediaDir').value;
- if(!dir){toast('请先在「⚙ 设置」里配置媒体资源目录');return}
- $('mediaList').innerHTML='<div class=empty>扫描中…</div>';
- try{
-  const j=await ssJson('/api/media/list?dir='+encodeURIComponent(dir));
-  MEDIA_ITEMS=j.items||[];
-  if(j.error){$('mediaList').innerHTML='<div class=empty>'+esc(j.error)+'</div>';return}
-  renderMediaList();
-  toast('扫描到 '+MEDIA_ITEMS.length+' 个媒体文件');
- }catch(e){$('mediaList').innerHTML='<div class=empty>扫描失败：'+esc(e.message)+'</div>'}
-}
-function renderMediaList(){
- const onlyNew=$('mediaOnlyNew').checked;
- const list=MEDIA_ITEMS.filter(x=>!onlyNew||!x.in_db);
- if(!list.length){$('mediaList').innerHTML='<div class=empty>'+(MEDIA_ITEMS.length?'全部文件均已入库':'无媒体文件')+'</div>';renderMediaSel();return}
- const gb=s=>s>1e9?(s/1e9).toFixed(2)+' GB':(s/1e6).toFixed(0)+' MB';
- $('mediaList').innerHTML=list.map((x,i)=>{
-  const inLib=LIB&&x.lib_id===LIB.id;
-  const badge=x.in_db?(inLib?'<span class="pill ok">本片库已入库</span>':'<span class="pill mute">已入库（其他片库）</span>')
-                     :'<span class="pill purple">未入库</span>';
-  return '<div style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:7px;border:1px solid var(--border-color);margin-bottom:6px;background:var(--bg-inner)'+(x.in_db?';opacity:.55':'')+'">'
-   +'<input type=checkbox class=mediaChk data-path="'+esc(x.path)+'" onchange="renderMediaSel()" '+(x.in_db?'':'checked')+'>'
-   +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.name)+'</div>'
-   +'<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.path)+'</div></div>'
-   +'<div style="font-size:11px;color:var(--text-muted)">'+gb(x.size)+'</div>'+badge+'</div>';
- }).join('');
- renderMediaSel();
-}
-function renderMediaSel(){
- const n=[...document.querySelectorAll('.mediaChk:checked')].length;
- $('mediaSelN').textContent=n;
- $('mediaImportBtn').disabled=!n;
-}
-async function importMedia(){
- if(!LIB){toast('请先选择片库');return}
- const paths=[...document.querySelectorAll('.mediaChk:checked')].map(x=>x.dataset.path);
- if(!paths.length){toast('未选择文件');return}
- $('mediaImportBtn').disabled=true;
- try{
-  const j=await ssJson('/api/media/import',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({lib_id:LIB.id,paths:paths})});
-  toast('已登记 '+j.added+' 个片源'+(j.extracted?('（zip 抽取 '+j.extracted+'）'):'')+(j.skipped.length?('，跳过 '+j.skipped.length):''));
-  hideMask('uploadMask');
-  await loadLibDetail();renderLibList();
-  if(j.skipped.length)toast('跳过：'+j.skipped.slice(0,3).join('；'));
- }catch(e){toast('导入失败：'+e.message)}
- $('mediaImportBtn').disabled=false;
-}
 // ---------- lib modals ----------
 async function showAdd(){EDIT_ID=null;$('libMTitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';ASSOC=[];$('libMask').classList.add('show');renderLibSrcChecks()}
 async function showEdit(){if(!LIB)return;EDIT_ID=LIB.id;$('libMTitle').textContent='编辑片库';$('m_name').value=LIB.name;$('m_desc').value=LIB.desc||'';$('m_type').value=LIB.type;$('libMask').classList.add('show');renderLibSrcChecks()}
@@ -842,7 +681,7 @@ async function renderLibSrcChecks(){
   const inLib=cur.includes(s.id);
   return '<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:4px 0;'+(s.exists?'':'opacity:.55')+'">'
    +'<input type=checkbox class=libSrcChk data-id="'+s.id+'" '+(inLib?'checked':'')+'>'
-   +'<span style="color:var(--text-bright);font-size:12.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(s.name)+'</span>'
+   +'<span style="color:var(--text-bright);font-size:12.5px;flex:1;min-width:0;word-break:break-all;line-height:1.45">'+esc(s.name)+'</span>'
    +'<span style="font-size:10.5px;color:var(--text-muted)">'+(s.exists?'':'⚠ 缺失')+'</span></label>';
  }).join(''):'<div style="color:var(--text-subtle);font-size:12px">片源库为空，请先到「🎬 片源库」上传源影片</div>';
 }
@@ -896,8 +735,8 @@ async function showAssoc(){
   const inOther=!inLib&&s.libs&&s.libs.length;
   return '<div style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:7px;border:1px solid var(--border-color);margin-bottom:6px;background:var(--bg-inner)'+(s.exists?'':';opacity:.55')+'">'
    +'<input type=checkbox class=assocChk data-id="'+s.id+'" '+(inLib?'checked':'')+'>'
-   +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(s.name)+'</div>'
-   +'<div style="font-size:10.5px;color:var(--text-muted)">'+(s.exists?'':'⚠ 文件缺失 · ')+gb(s.size)+' · '+(s.libs&&s.libs.length?s.libs.map(l=>esc(l.name)).join('、'):'未关联')+'</div></div>'
+   +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--text-bright);word-break:break-all;line-height:1.45">'+esc(s.name)+'</div>'
+   +'<div style="font-size:10.5px;color:var(--text-muted);word-break:break-all">'+(s.exists?'':'⚠ 文件缺失 · ')+gb(s.size)+' · '+(s.libs&&s.libs.length?s.libs.map(l=>esc(l.name)).join('、'):'未关联')+'</div></div>'
    +(inLib?'<span class="pill purple">本片库</span>':(inOther?'<span class="pill mute">其他片库</span>':'<span class="pill purple">未关联</span>'))+'</div>';
  }).join(''):'<div class=empty>片源库为空，去 <a href="/sources.html">片源库</a> 上传</div>';
 }
