@@ -393,7 +393,7 @@ async function loadLibDetail(){
  // 自动发现进行中的任务并挂进度轮询（页面刷新/他人触发也能看到进度条）
  for(let i=0;i<SRC.length;i++){
   const s=SRC[i];
-  if(s.status==='scanning')startScanPoll(i);
+  if(s.status==='scanning'||s.status==='proxy')startScanPoll(i);
   else if(CHECKS[s.path]&&CHECKS[s.path].verdict==='running')startCheckPoll(i);
  }
  await ensureSegs(false);
@@ -449,7 +449,7 @@ function badgesHtml(i){
 }
 function splitPill(s){
  if(s.status==='ready')return '<span class="pill purple">分片完成</span>';
- if(s.status==='scanning')return '<span class="pill info">⏳ 分片中</span>';
+ if(s.status==='scanning'||s.status==='proxy')return '<span class="pill info">⏳ 分片中</span>';
  if(s.status==='stopped'||s.status==='error')return '<span class="pill mute">'+(s.status==='stopped'?'已停止':'分片出错')+'</span>';
  return '<span class="pill mute">待分片</span>';
 }
@@ -625,7 +625,7 @@ async function pollScan(i){
    }catch(e){await new Promise(r=>setTimeout(r,2000));continue}
    const src=j.source||{};
    SRC[i]=Object.assign(SRC[i],src);
-   if(src.status!=='scanning')break;
+   if(src.status!=='scanning'&&src.status!=='proxy')break;
    const pt=scanPct(src.progress);
    POLL[s.path]={pct:pt[0],text:pt[1]+'｜'+((j.log_tail||'').slice(-70))};
    if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
