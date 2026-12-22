@@ -443,6 +443,37 @@ def api_lib_del(lid: int):
     if not db.get_library(lid): return JSONResponse({'error':'not found'},status_code=404)
     db.del_library(lid)
     return {'deleted':True}
+@app.post('/api/libraries/{lid}/ai_desc')
+async def api_lib_ai_desc(lid: int, req: Request):
+    l=db.get_library(lid)
+    if not l: return JSONResponse({'error':'not found'},status_code=404)
+    b=await req.json()
+    name=(b.get('name') or l['name']).strip()
+    desc=(b.get('desc') if b.get('desc') is not None else l['desc'] or '').strip()
+    ai=cfg().get('ai',{})
+    if not ai.get('api_key') or not ai.get('api_base') or not ai.get('model'):
+        return JSONResponse({'error':'AI 未配置：请先在设置里填 api_base / api_key / model'},status_code=400)
+    typ='电视剧（可多集片源）' if l['type']=='tv' else '电影（单部片源）'
+    prompt=('你是一名影视资料编辑。请根据下面的片库名称、影片类型和现有介绍，重写一段「片源介绍」。\n'
+        '要求：\n'
+        '1. 中文，不超过 300 字；\n'
+        '2. 内容包含：题材/类型定位、剧情或内容概要、片源形态与价值点（如 4K、多集、画质特点等，仅依据现有信息，不要虚构）；\n'
+        '3. 不要编造奖项、评分、票房等无法核实的信息；\n'
+        '4. 只返回介绍正文本身，不要标题、引号或任何解释。\n\n'
+        '片库名称：'+name+'\n影片类型：'+typ+'\n现有介绍：'+(desc or '（无，请根据片库名称合理撰写，不得虚构具体情节细节）'))
+    body=json.dumps({'model':ai['model'],'messages':[{'role':'user','content':prompt}]}).encode()
+    rq=urllib.request.Request(ai['api_base'].rstrip('/')+'/chat/completions',data=body,
+        headers={'Content-Type':'application/json','Authorization':'Bearer '+ai['api_key']})
+    try:
+        with urllib.request.urlopen(rq,timeout=120) as resp:
+            d=json.loads(resp.read().decode())
+        txt=(d['choices'][0]['message']['content'] or '').strip()
+        txt=re.sub(r'^["「『]+|["」』]+$','',txt).strip()
+        if len(txt)>320: txt=txt[:300]+'…'
+        db.audit(req.state.user['username'],'ai_desc','lib%d %s'%(lid,name))
+        return {'desc':txt}
+    except Exception as e:
+        return JSONResponse({'error':'AI 调用失败：%s'%str(e)[:200]},status_code=500)
 @app.get('/api/libraries/{lid}')
 def api_lib_detail(lid: int):
     l=db.get_library(lid)

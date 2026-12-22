@@ -195,6 +195,7 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=hero-info>
 <div class=hero-title><span id=heroName>—</span><span class="tag type" id=heroType></span>
 <span style="margin-left:auto;display:flex;gap:8px">
+<button class="btn sm" onclick="aiFillDesc()">✨ AI 介绍</button>
 <button class="btn sm" onclick="showEdit()">编辑</button>
 <button class="btn sm warn" onclick="showDelLib()">删除</button>
 </span></div>
@@ -292,7 +293,9 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=modal-head><h3 id=libMTitle>新建片库</h3></div>
 <div class=modal-body>
 <label>片库名称 *</label><input id=m_name placeholder="如：流浪地球2">
-<label>片源介绍</label><textarea id=m_desc rows=3 placeholder="简介、来源、备注等"></textarea>
+<label style="display:flex;justify-content:space-between;align-items:center">片源介绍
+<button class="btn sm" id=aiDescBtn onclick="aiGen()">✨ AI 生成</button></label>
+<textarea id=m_desc rows=3 placeholder="简介、来源、备注等（可用 AI 生成后手动润色）"></textarea>
 <label>影片类型 *</label><select id=m_type><option value=movie>电影（单部片源）</option><option value=tv>电视剧（可多集）</option></select>
 </div>
 <div class=modal-foot><button class=btn onclick="hideMask('libMask')">取消</button><button class="btn primary" onclick="saveLib()">保存</button></div>
@@ -431,13 +434,37 @@ function detectPill(s){
  if(v==='running')return '<span class="pill info">⏳ 检测中</span>';
  return '<span class="pill warn"><span class=dot></span>待检测</span>';
 }
-function scanPct(text){
- const t=text||'';
- if(/代理/.test(t))return [8,'生成 720p 代理'];
- if(/TransNetV2|切点/.test(t))return [35,'TransNetV2 切点检测'];
- if(/YOLO|人物/.test(t))return [68,'YOLO 人物跟踪'];
- if(/聚合|打分/.test(t))return [92,'聚合打分'];
- return [5,t||'准备中'];
+function tailSeconds(tail){
+ const m=/time=(\d+):(\d+):([\d.]+)/.exec(tail||'');
+ if(m)return (+m[1])*3600+(+m[2])*60+(+m[3]);
+ return null;
+}
+function scanProgress(src,tail){
+ const dur=src.dur||0,t=tail||'',prog=src.progress||'';
+ const clamp=v=>Math.max(0,Math.min(99,v));
+ if(/代理/.test(prog)){
+  const sec=tailSeconds(tail);
+  const frac=dur&&sec?sec/dur:0.15;
+  return {pct:Math.round(clamp(2+16*frac)),text:'生成 720p 代理'};
+ }
+ if(/TransNetV2|切点/.test(prog)){
+  let frac=null;
+  const dm=/decode \d+ ts ([\d.]+)/.exec(t);
+  if(dm&&dur)frac=(+dm[1])/dur;
+  const im=/infer (\d+) \/ (\d+)/.exec(t);
+  if(im)frac=(+im[1])/(+im[2]);
+  if(/inference done|saved/.test(t))frac=1;
+  return {pct:Math.round(clamp(18+30*(frac||0))),text:'TransNetV2 切点检测'};
+ }
+ if(/YOLO|人物/.test(prog)){
+  let frac=null;
+  const dm=/frame (\d+) ts ([\d.]+)/.exec(t);
+  if(dm&&dur)frac=(+dm[2])/dur;
+  if(/done/.test(t))frac=1;
+  return {pct:Math.round(clamp(48+45*(frac||0))),text:'YOLO 人物跟踪'};
+ }
+ if(/聚合|打分/.test(prog))return {pct:96,text:'聚合打分'};
+ return {pct:3,text:prog||'准备中'};
 }
 function badgesHtml(i){
  const s=SRC[i],ck=CHECKS[s.path];
@@ -626,8 +653,8 @@ async function pollScan(i){
    const src=j.source||{};
    SRC[i]=Object.assign(SRC[i],src);
    if(src.status!=='scanning'&&src.status!=='proxy')break;
-   const pt=scanPct(src.progress);
-   POLL[s.path]={pct:pt[0],text:pt[1]+'｜'+((j.log_tail||'').slice(-70))};
+   const p=scanProgress(src,j.log_tail);
+   POLL[s.path]={pct:p.pct,text:p.text+' '+p.pct+'%｜'+((j.log_tail||'').slice(-70))};
    if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
    if(SEL===i){renderDetail();$('detFile').textContent=(src.progress||'')+'｜'+j.log_tail}
    await new Promise(r=>setTimeout(r,2000));
@@ -775,6 +802,19 @@ async function importMedia(){
 // ---------- lib modals ----------
 function showAdd(){EDIT_ID=null;$('libMTitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';$('libMask').classList.add('show')}
 function showEdit(){if(!LIB)return;EDIT_ID=LIB.id;$('libMTitle').textContent='编辑片库';$('m_name').value=LIB.name;$('m_desc').value=LIB.desc||'';$('m_type').value=LIB.type;$('libMask').classList.add('show')}
+function aiFillDesc(){if(!LIB){toast('请先创建片库');return}showEdit();aiGen()}
+async function aiGen(){
+ const lid=EDIT_ID||(LIB&&LIB.id);
+ if(!lid){toast('请先填写名称并保存片库，再使用 AI 生成');return}
+ const btn=$('aiDescBtn');btn.disabled=true;btn.textContent='⏳ AI 生成中…';
+ try{
+  const j=await ssJson('/api/libraries/'+lid+'/ai_desc',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({name:$('m_name').value,desc:$('m_desc').value})});
+  $('m_desc').value=j.desc||'';
+  toast('介绍已生成（300 字内），可编辑后保存');
+ }catch(e){toast('AI 生成失败：'+e.message)}
+ btn.disabled=false;btn.textContent='✨ AI 生成';
+}
 async function saveLib(){
  const body={name:$('m_name').value,desc:$('m_desc').value,type:$('m_type').value};
  try{
