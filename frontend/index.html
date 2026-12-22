@@ -390,6 +390,11 @@ async function loadLibDetail(){
  }
  if(SEL>=SRC.length||SEL<0)SEL=SRC.length?0:-1;
  renderHero();renderSources();renderDetail();
+ await ensureSegs(false);
+ renderDetail();
+ let acc=SEGS.filter(x=>x.accepted).length;
+ $('statClips').textContent=SRC.reduce((a,x)=>{const c=SEGCACHE[x.id];return a+(c?c.filter(y=>y.accepted).length:0)},0);
+ $('tabClip').textContent=acc;
 }
 function renderHero(){
  const l=LIB,c=pal(l.id);
@@ -464,17 +469,19 @@ function renderSources(){
    +'<div class=src-actions>'+acts+'</div></div>';
  }).join('');
 }
+async function ensureSegs(force){
+ const s=SRC[SEL];if(!s||s.status!=='ready'){SEGS=[];return}
+ if(force)delete SEGCACHE[s.id];
+ if(SEGCACHE[s.id]){SEGS=SEGCACHE[s.id];return}
+ try{const j=await ssJson('/api/segments/'+s.id);SEGS=j.segments||[];SEGCACHE[s.id]=SEGS}catch(e){SEGS=[]}
+}
 async function selectSrc(i){
  SEL=i;SEGS=[];renderSources();renderDetail();
- const s=SRC[SEL];
- if(s&&s.status==='ready'){
-  if(SEGCACHE[s.id])SEGS=SEGCACHE[s.id];
-  else{try{const j=await ssJson('/api/segments/'+s.id);SEGS=j.segments||[];SEGCACHE[s.id]=SEGS}catch(e){}}
-  let acc=SEGS.filter(x=>x.accepted).length;
-  $('statClips').textContent=SRC.reduce((a,x)=>{const c=SEGCACHE[x.id];return a+(c?c.filter(y=>y.accepted).length:0)},0);
-  $('tabClip').textContent=acc;
-  renderSplit();
- }else{renderSplit()}
+ await ensureSegs(false);
+ renderDetail();
+ let acc=SEGS.filter(x=>x.accepted).length;
+ $('statClips').textContent=SRC.reduce((a,x)=>{const c=SEGCACHE[x.id];return a+(c?c.filter(y=>y.accepted).length:0)},0);
+ $('tabClip').textContent=acc;
 }
 function renderDetail(){
  if(SEL<0||!SRC[SEL]){
@@ -602,6 +609,7 @@ async function pollScan(i){
   return;
  }
  POLL[s.path]=null;
+ delete SEGCACHE[s.id];
  await loadLibDetail();
  toast('分片结束：'+(src.status||''));
 }
