@@ -18,5 +18,11 @@ __pycache__/
 *.pyc
 .venv/
 
-# 临时探测脚本
-_probe*.py
+# 临时探测/调试脚本与抓取产物（根目录下划线开头）
+/_*
+!/_gitignore-keep
+
+# L2 项目杂散文件（与 SplitStudio 无关）
+/L2候选片单*.md
+l2_workbench.py
+jiesfan_extract.py

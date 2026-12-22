@@ -1,0 +1,126 @@
+/* SplitStudio 主题 — 与 LocalMiniDrama (lmd) 风格一致：自定义 CSS 变量 + html.dark/light */
+:root, html.dark{
+  --bg-page:#0f0f12;
+  --bg-glow:#08080d;
+  --bg-card:#18181b;
+  --bg-inner:#1c1c1e;
+  --bg-hover:#27272a;
+  --border-color:#27272a;
+  --border-muted:#3f3f46;
+  --text-primary:#e4e4e7;
+  --text-bright:#fafafa;
+  --text-muted:#a1a1aa;
+  --text-subtle:#71717a;
+  --text-faint:#52525b;
+  --shadow:0 2px 12px rgba(0,0,0,.4);
+  --topbar-bg:rgba(12,12,18,.82);
+  --topbar-border:rgba(99,102,241,.18);
+  --logo-grad:#a5b4fc,#c084fc,#f0abfc;
+  --primary:#7c3aed;
+  --primary-grad:linear-gradient(135deg,#7c3aed,#6d28d9);
+  --primary-hover:#8b5cf6;
+  --ok:#2ecc71;
+  --warn:#e8a020;
+  --danger:#ff6b5b;
+  --ok-bg:rgba(46,204,113,.14);
+  --warn-bg:rgba(232,160,32,.14);
+  --danger-bg:rgba(255,107,91,.14);
+  --input-bg:#1c1c1e;
+  --banner-fail-bg:rgba(220,38,38,.16);--banner-fail-t:#fca5a5;
+  --banner-pend-bg:rgba(202,138,4,.16);--banner-pend-t:#fcd34d;
+}
+html.light{
+  --bg-page:#f4f2fa;
+  --bg-glow:#f4f2fa;
+  --bg-card:#ffffff;
+  --bg-inner:#fafafa;
+  --bg-hover:#f0edf8;
+  --border-color:#e8e8ef;
+  --border-muted:#d4d4d8;
+  --text-primary:#18181b;
+  --text-bright:#09090b;
+  --text-muted:#52525b;
+  --text-subtle:#71717a;
+  --text-faint:#a1a1aa;
+  --shadow:0 1px 3px rgba(24,24,27,.06),0 4px 16px rgba(99,102,241,.08);
+  --topbar-bg:rgba(248,246,255,.88);
+  --topbar-border:rgba(124,58,237,.14);
+  --logo-grad:#4f46e5,#7c3aed,#9333ea;
+  --primary:#7c3aed;
+  --primary-grad:linear-gradient(135deg,#7c3aed,#6d28d9);
+  --primary-hover:#6d28d9;
+  --ok:#16a34a;
+  --warn:#b45309;
+  --danger:#dc2626;
+  --ok-bg:rgba(22,163,74,.10);
+  --warn-bg:rgba(180,83,9,.10);
+  --danger-bg:rgba(220,38,38,.08);
+  --input-bg:#ffffff;
+  --banner-fail-bg:rgba(220,38,38,.08);--banner-fail-t:#b91c1c;
+  --banner-pend-bg:rgba(180,83,9,.10);--banner-pend-t:#92400e;
+}
+html{background:var(--bg-page)}
+body{
+  margin:0;font-family:system-ui,'Segoe UI','PingFang SC','Microsoft YaHei';
+  background:var(--bg-page);color:var(--text-primary);
+  transition:background .25s,color .25s;
+}
+body::before{
+  content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(900px 500px at 8% -8%,rgba(99,102,241,.10),transparent 60%),
+    radial-gradient(800px 500px at 100% 100%,rgba(168,85,247,.08),transparent 60%);
+}
+html.light body::before{opacity:.6}
+html.dark body::before{background-color:var(--bg-glow);
+  background-image:
+    radial-gradient(900px 500px at 8% -8%,rgba(99,102,241,.12),transparent 60%),
+    radial-gradient(800px 500px at 100% 100%,rgba(168,85,247,.10),transparent 60%);}
+/* 顶栏（毛玻璃） */
+.topbar{padding:12px 24px;background:var(--topbar-bg);backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--topbar-border);display:flex;gap:14px;align-items:center;
+  position:sticky;top:0;z-index:9}
+.topbar b.brand{font-size:1.1rem;font-weight:700;
+  background:linear-gradient(90deg,var(--logo-grad));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 12px rgba(168,85,247,.25))}
+/* 卡片 */
+.card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;
+  box-shadow:var(--shadow);overflow:hidden;transition:transform .2s,box-shadow .2s,border-color .2s}
+.card:hover{transform:translateY(-2px);border-color:var(--primary);
+  box-shadow:0 4px 20px rgba(124,58,237,.18)}
+/* 控件 */
+button{background:var(--bg-hover);color:var(--text-primary);border:1px solid var(--border-muted);
+  border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px;transition:background .15s,border-color .15s}
+button:hover{border-color:var(--primary);color:var(--text-bright)}
+button.primary{background:var(--primary-grad);color:#fff;border:1px solid transparent}
+button.primary:hover{filter:brightness(1.12);color:#fff}
+button.green{background:var(--ok-bg);color:var(--ok);border:1px solid rgba(46,204,113,.35)}
+button.green:hover{border-color:var(--ok);color:var(--ok)}
+button.warn{background:var(--danger-bg);color:var(--danger);border:1px solid rgba(220,38,38,.35)}
+button.warn:hover{border-color:var(--danger);color:var(--danger)}
+button.small{padding:3px 8px;font-size:12px}
+input,select,textarea{background:var(--input-bg);color:var(--text-primary);
+  border:1px solid var(--border-muted);padding:5px 8px;border-radius:8px;font-size:13px;
+  transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);
+  box-shadow:0 0 0 3px rgba(124,58,237,.18)}
+/* 主题切换按钮 */
+#themeBtn{background:transparent;border:1px solid var(--border-muted);border-radius:8px;
+  padding:4px 10px;font-size:14px;line-height:1.4}
+#themeBtn:hover{border-color:var(--primary)}
+/* 徽章 */
+.badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px}
+.b_movie{background:rgba(124,58,237,.14);color:#a78bfa}
+html.light .b_movie{color:#6d28d9}
+.b_tv{background:var(--ok-bg);color:var(--ok)}
+.vb_pass,.lv_pass,.saved,.upst.ok{color:var(--ok)}
+.vb_pending,.lv_pending{color:var(--warn)}
+.vb_fail,.vb_error,.lv_fail,.upst.err{color:var(--danger)}
+.lv{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;white-space:nowrap}
+.lv_pass{background:var(--ok-bg)}.lv_fail{background:var(--danger-bg)}.lv_pending{background:var(--warn-bg)}.lv_info{background:var(--bg-hover);color:var(--text-muted)}
+/* 进度条 */
+.ckbar,.upbar{height:6px;background:var(--bg-hover);border-radius:3px;overflow:hidden}
+.ckbar i,.upbar i{display:block;height:100%;background:linear-gradient(90deg,#7c3aed,#c084fc);transition:width .4s}
+.ckbar.ind i{width:100%!important;background:repeating-linear-gradient(45deg,#7c3aed 0 8px,#6d28d9 8px 16px);animation:ckslide 1.2s linear infinite}
+@keyframes ckslide{from{background-position:0 0}to{background-position:32px 0}}

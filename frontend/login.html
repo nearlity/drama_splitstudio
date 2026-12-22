@@ -1,19 +1,32 @@
 <!DOCTYPE html><html lang=zh><head><meta charset=utf-8><title>SplitStudio 登录</title>
 <style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#121212;font-family:system-ui,'Segoe UI';color:#ddd}
-.box{background:#1c1c1c;border:1px solid #333;border-radius:12px;padding:36px 40px;width:320px}
-h1{margin:0 0 6px;font-size:20px;color:#e8a020}
-.sub{color:#888;font-size:12px;margin-bottom:22px}
-label{display:block;font-size:12px;color:#999;margin:12px 0 4px}
-input{width:100%;box-sizing:border-box;background:#222;color:#ddd;border:1px solid #555;padding:9px 10px;border-radius:6px;font-size:14px}
-button{width:100%;margin-top:20px;background:#26466e;color:#fff;border:0;border-radius:6px;padding:10px;font-size:14px;cursor:pointer}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+font-family:system-ui,'Segoe UI','PingFang SC','Microsoft YaHei';color:#18181b;
+background:#f5f3ff;
+background-image:
+ radial-gradient(1000px 600px at 12% 0%,rgba(99,102,241,.14),transparent 60%),
+ radial-gradient(900px 600px at 95% 95%,rgba(168,85,247,.12),transparent 60%)}
+.brand{margin-bottom:6px;font-size:34px;font-weight:800;letter-spacing:.02em;
+background:linear-gradient(120deg,#4f46e5,#7c3aed,#9333ea);
+-webkit-background-clip:text;background-clip:text;color:transparent}
+.slogan{color:#71717a;font-size:14px;margin-bottom:34px}
+.box{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);
+border:1px solid #e8e8ef;border-radius:18px;padding:36px 40px;width:420px;
+box-shadow:0 18px 50px rgba(99,102,241,.14)}
+label{display:block;font-size:12px;color:#71717a;margin:14px 0 4px}
+input{width:100%;background:#fff;color:#18181b;border:1px solid #d4d4d8;padding:10px 12px;border-radius:10px;font-size:14px;transition:border-color .15s,box-shadow .15s}
+input:focus{outline:none;border-color:#7c3aed;box-shadow:0 0 0 3px rgba(124,58,237,.18)}
+button{width:100%;margin-top:22px;background:linear-gradient(120deg,#4f46e5,#7c3aed);color:#fff;border:0;
+border-radius:10px;padding:11px;font-size:14px;font-weight:600;letter-spacing:.2em;cursor:pointer;transition:filter .15s}
+button:hover{filter:brightness(1.1)}
 button:disabled{opacity:.6;cursor:default}
-#msg{margin-top:14px;font-size:13px;color:#ff6b5b;min-height:18px}
-#tip{margin-top:10px;font-size:12px;color:#888}
+#msg{margin-top:14px;font-size:13px;color:#dc2626;min-height:18px;text-align:center}
+#tip{margin-top:10px;font-size:12px;color:#a1a1aa;text-align:center}
 </style></head><body>
+<div class=brand>SplitStudio</div>
+<div class=slogan>影片工作台 · 管理员登录（账号同用户中心）</div>
 <div class=box>
-<h1>SplitStudio</h1>
-<div class=sub>影片工作台 · 管理员登录（账号同用户中心）</div>
 <label>用户名</label><input id=u autocomplete=username>
 <label>密码</label><input id=p type=password autocomplete=current-password>
 <button id=btn onclick="doLogin()">登 录</button>

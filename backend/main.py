@@ -87,7 +87,9 @@ def save_cfg(c):
 def api_cfg_get():
     c=cfg(); k=c.get('ai',{})
     k['api_key']='***' if k.get('api_key') else ''
-    return {'lib_dir':c.get('lib_dir'),'out_dir':c.get('out_dir'),'ai':k,'has_key':bool(c.get('ai',{}).get('api_key'))}
+    return {'lib_dir':c.get('lib_dir'),'out_dir':c.get('out_dir'),'ai':k,
+            'has_key':bool(c.get('ai',{}).get('api_key')),
+            'media_dirs':c.get('media_dirs') or []}
 @app.post('/api/config')
 async def api_cfg_set(req: Request):
     b=await req.json(); c=cfg()
@@ -98,8 +100,90 @@ async def api_cfg_set(req: Request):
     for k in ('api_base','model'):
         if ai.get(k): c['ai'][k]=ai[k]
     if ai.get('api_key') and ai['api_key']!='***': c['ai']['api_key']=ai['api_key']
+    if isinstance(b.get('media_dirs'),list):
+        c['media_dirs']=[str(x).strip() for x in b['media_dirs'] if str(x).strip()]
     save_cfg(c)
     return {'saved':True}
+
+# ---------- 外挂媒体资源库：扫描 + 引用式入库 ----------
+MEDIA_SCAN_EXTS=VID_EXTS+('.zip',)
+def _normcase(p): return os.path.normcase(os.path.normpath(os.path.abspath(p)))
+def _scan_media(dirpath,depth=3,cap=2000):
+    out=[]
+    for root,dirs,files in os.walk(dirpath):
+        rel_depth=len(os.path.relpath(root,dirpath).split(os.sep))
+        if os.path.relpath(root,dirpath)=='.': rel_depth=0
+        if rel_depth>=depth:
+            dirs[:] = []
+        dirs[:] = [d for d in dirs if not d.startswith('.')]
+        for f in files:
+            if f.startswith('.'): continue
+            fp=os.path.join(root,f)
+            if os.path.splitext(f)[1].lower() not in MEDIA_SCAN_EXTS: continue
+            try: sz=os.path.getsize(fp); mt=int(os.path.getmtime(fp))
+            except OSError: continue
+            out.append({'path':fp,'name':f,'size':sz,'mtime':mt})
+            if len(out)>=cap: return out
+    return out
+@app.get('/api/media/list')
+def api_media_list(dir: str = ''):
+    dirs=[d for d in (cfg().get('media_dirs') or []) if d]
+    if not dir or dir not in dirs:
+        if dir and os.path.isdir(dir): pass  # 允许扫描任意存在的目录（管理员）
+        elif dirs: dir=dirs[0]
+        else: return {'dirs':[], 'current':'', 'items':[]}
+    if not os.path.isdir(dir): return {'dirs':dirs,'current':dir,'error':'目录不存在'}
+    files=_scan_media(dir)
+    reg={_normcase(s['path']):s for s in db.list_sources()}
+    items=[]
+    for f in sorted(files,key=lambda x:-x['mtime']):
+        r=reg.get(_normcase(f['path']))
+        items.append({'path':f['path'],'name':f['name'],'size':f['size'],'mtime':f['mtime'],
+                      'in_db':bool(r),'src_id':r['id'] if r else None,
+                      'lib_id':r['lib_id'] if r else None})
+    return {'dirs':dirs,'current':dir,'items':items}
+@app.post('/api/media/import')
+async def api_media_import(req: Request):
+    b=await req.json()
+    lid=int(b.get('lib_id') or 0)
+    if not db.get_library(lid): return JSONResponse({'error':'片库不存在'},status_code=404)
+    paths=b.get('paths') or []
+    if not paths: return JSONResponse({'error':'未选择文件'},status_code=400)
+    libdir=cfg()['lib_dir']; os.makedirs(libdir,exist_ok=True)
+    reg={_normcase(s['path']) for s in db.list_sources()}
+    added,skipped,extracted=0,[],0
+    for p in paths:
+        p=str(p)
+        if not os.path.exists(p): skipped.append(p+' (文件不存在)'); continue
+        ext=os.path.splitext(p)[1].lower()
+        if ext=='.zip':
+            # zip：抽取内部视频到片库目录（与上传流程一致），zip 本体不删
+            try:
+                with zipfile.ZipFile(p) as z:
+                    for zi in z.infolist():
+                        if zi.is_dir(): continue
+                        bn=os.path.basename(zi.filename)
+                        if not bn or bn.startswith('.') or not bn.lower().endswith(VID_EXTS): continue
+                        try: bn.encode('cp437')
+                        except Exception: pass
+                        else:
+                            for enc in ('utf-8','gbk'):
+                                try: bn=zi.filename.encode('cp437').decode(enc); break
+                                except Exception: continue
+                        bn=os.path.basename(bn)
+                        fp=_unique_dest(libdir,bn)
+                        with z.open(zi) as src, open(fp,'wb') as out: shutil.copyfileobj(src,out,1024*1024)
+                        _register_video(fp,lid); added+=1; extracted+=1
+            except Exception as e:
+                skipped.append(os.path.basename(p)+' (zip 解压失败: %s)'%str(e)[:80])
+        elif ext in VID_EXTS:
+            if _normcase(p) in reg:
+                skipped.append(os.path.basename(p)+' (已入库)'); continue
+            _register_video(p,lid); added+=1
+        else:
+            skipped.append(os.path.basename(p)+' (不支持的格式)')
+    db.audit(req.state.user['username'],'media_import','%d 个登记到 lib%d (%d zip 抽取)'%(added,lid,extracted))
+    return {'added':added,'extracted':extracted,'skipped':skipped}
 @app.get('/api/library')
 def api_library():
     lib=cfg()['lib_dir']

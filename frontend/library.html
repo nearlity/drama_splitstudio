@@ -1,64 +1,60 @@
-<!DOCTYPE html><html lang=zh><head><meta charset=utf-8><title>SplitStudio 片库详情</title>
+<!DOCTYPE html><html lang=zh class=dark><head><meta charset=utf-8><title>SplitStudio 片库详情</title>
+<link rel=stylesheet href="/theme.css">
+<script src="/theme.js"></script>
 <style>
-body{margin:0;font-family:system-ui,'Segoe UI';background:#121212;color:#ddd}
-#top{padding:10px 20px;background:#1c1c1c;border-bottom:1px solid #333;display:flex;gap:14px;align-items:center;position:sticky;top:0;z-index:9}
-#top b{color:#e8a020;font-size:16px}
-a{color:#9cc3f0;text-decoration:none}
-button{background:#333;color:#ddd;border:1px solid #555;border-radius:4px;padding:5px 12px;cursor:pointer;font-size:13px}
-button.primary{background:#26466e}button.green{background:#1e4d2b}button.warn{background:#5d2a1f}button.small{padding:3px 8px;font-size:12px}
-input,select{background:#222;color:#ddd;border:1px solid #555;padding:5px 8px;border-radius:4px;font-size:13px}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:16px}
-.card{background:#1a1a1a;border:1px solid #333;border-radius:8px;overflow:hidden}
-.card img{width:100%;height:150px;object-fit:cover;background:#000;cursor:pointer}
-.cbody{padding:10px;font-size:13px}
-.cinfo{color:#999;font-size:12px;margin:4px 0}
+#top{padding:12px 24px;background:var(--topbar-bg);backdrop-filter:blur(16px);border-bottom:1px solid var(--topbar-border);
+display:flex;gap:14px;align-items:center;position:sticky;top:0;z-index:9}
+#top b.brand{font-size:1.1rem;font-weight:700;background:linear-gradient(90deg,var(--logo-grad));
+-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 12px rgba(168,85,247,.25))}
+a{color:var(--primary);text-decoration:none}
+a:hover{color:var(--primary-hover)}
+#libinfo,#userinfo{font-size:12px;color:var(--text-muted)}
+#status{font-size:12px;color:var(--warn)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;padding:16px 24px}
+.card img{width:100%;height:150px;object-fit:cover;background:#000;cursor:pointer;display:block}
+.cbody{padding:12px;font-size:13px}
+.cbody b{color:var(--text-bright)}
+.cinfo{color:var(--text-muted);font-size:12px;margin:4px 0}
 .caactions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.aiinfo{color:#e8a020;font-size:12px;margin:4px 0}
-#status{font-size:12px;color:#e8a020}
-#playerbox{display:none;padding:16px;background:#181818}
-#player{width:100%;max-height:60vh;background:#000;border-radius:8px}
-#modal,#delmodal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto}
-.mbox{background:#1c1c1c;border:1px solid #444;border-radius:10px;padding:20px;max-width:640px;margin:0 auto}
-.mbox h3{margin:0 0 14px}
+.aiinfo{color:var(--warn);font-size:12px;margin:4px 0}
+#playerbox{display:none;padding:16px 24px;background:var(--bg-inner)}
+#player{width:100%;max-height:60vh;background:#000;border-radius:12px}
+#modal,#delmodal,#chkmodal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);z-index:99;padding:40px;overflow:auto}
+.mbox{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;padding:24px;max-width:640px;margin:0 auto;box-shadow:var(--shadow)}
+.mbox h3{margin:0 0 14px;color:var(--text-bright)}
 .mrow{margin-bottom:10px}
-#chkmodal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto}
-.lv{display:inline-block;padding:1px 8px;border-radius:3px;font-size:12px;white-space:nowrap}
-.lv_pass{background:#1e4d2b;color:#7ee2a8}.lv_fail{background:#6b2419;color:#ff9b8a}.lv_pending{background:#5d4a1f;color:#ffd479}.lv_info{background:#333;color:#aaa}
-.vline{padding:8px 12px;border-radius:6px;margin:8px 0;font-weight:bold;font-size:14px}
-.v_pass{background:#1e4d2b}.v_fail{background:#6b2419}.v_pending{background:#5d4a1f}
-.techline{background:#222;border-radius:6px;padding:8px 12px;font-size:12px;color:#bbb;line-height:1.7}
+.hint{font-size:12px;color:var(--text-subtle);margin-bottom:10px}
+.vline{padding:8px 12px;border-radius:8px;margin:8px 0;font-weight:bold;font-size:14px}
+.v_pass{background:var(--ok-bg);color:var(--ok)}.v_fail{background:var(--danger-bg);color:var(--danger)}.v_pending{background:var(--warn-bg);color:var(--warn)}
+.techline{background:var(--bg-inner);border:1px solid var(--border-color);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--text-muted);line-height:1.7}
 .chktable{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
-.chktable th{background:#242424;color:#ddd;text-align:left;padding:8px 12px;border:1px solid #383838}
-.chktable td{border:1px solid #303030;padding:8px 12px;vertical-align:top;color:#ccc;line-height:1.7}
-.chktable td:first-child{width:40%;color:#ddd}
-.samples{margin-top:10px}.samples img{width:150px;margin:4px;border-radius:4px;background:#000}
-.blklist{margin-top:10px;font-size:12px;color:#bbb}.blk{background:#333;border-radius:3px;padding:1px 6px;margin:2px;display:inline-block}
-.hrlist{margin-top:10px;font-size:12px}.hrlist ul{margin:4px 0;padding-left:20px;color:#bbb}
-.vb_pass{color:#2ecc71}.vb_pending{color:#e8a020}.vb_fail{color:#ff6b5b}.vb_error{color:#ff6b5b}
-.ckbar{height:6px;background:#333;border-radius:3px;overflow:hidden;margin-top:3px;max-width:240px}
-.ckbar i{display:block;height:100%;background:linear-gradient(90deg,#e8a020,#ffcf70);transition:width .4s}
-.ckbar.ind i{width:100%!important;background:repeating-linear-gradient(45deg,#e8a020 0 8px,#b87908 8px 16px);animation:ckslide 1.2s linear infinite}
-@keyframes ckslide{from{background-position:0 0}to{background-position:32px 0}}
-.ckstale{color:#ff6b5b;font-size:12px}
-.meta{color:#888;font-size:12px}
+.chktable th{background:var(--bg-inner);color:var(--text-muted);text-align:left;padding:8px 12px;border:1px solid var(--border-color)}
+.chktable td{border:1px solid var(--border-color);padding:8px 12px;vertical-align:top;color:var(--text-primary);line-height:1.7}
+.chktable td:first-child{width:40%;color:var(--text-bright)}
+.samples{margin-top:10px}.samples img{width:150px;margin:4px;border-radius:8px;background:#000}
+.blklist{margin-top:10px;font-size:12px;color:var(--text-muted)}.blk{background:var(--bg-hover);border-radius:4px;padding:1px 6px;margin:2px;display:inline-block}
+.hrlist{margin-top:10px;font-size:12px}.hrlist ul{margin:4px 0;padding-left:20px;color:var(--text-muted)}
+.ckstale{color:var(--danger);font-size:12px}
+.meta{color:var(--text-faint);font-size:12px}
 .uprow{margin:10px 0;font-size:13px}
-.upbar{height:8px;background:#333;border-radius:4px;overflow:hidden;margin-top:4px}
-.upbar i{display:block;height:100%;background:linear-gradient(90deg,#26466e,#7fb1ee);transition:width .3s}
-.upname{color:#ddd}.upst{color:#999;font-size:12px}.upst.ok{color:#2ecc71}.upst.err{color:#ff6b5b}
+.upbar{height:8px;border-radius:4px;margin-top:4px}
+.upname{color:var(--text-primary)}.upst{color:var(--text-muted);font-size:12px}
 #upfiles{max-height:260px;overflow:auto;margin-top:8px}
+.empty{color:var(--text-subtle);padding:40px;text-align:center}
 </style></head><body>
-<div id=top><a href="/index.html">← 返回片库</a><b id=libname></b>
-<span id=libinfo style="font-size:12px;color:#999"></span>
+<div id=top class=topbar><a href="/index.html">← 返回片库</a><b class=brand id=libname></b>
+<span id=libinfo></span>
 <span id=status></span>
 <span style="margin-left:auto;display:flex;gap:10px;align-items:center">
-<span id=userinfo style="font-size:12px;color:#999"></span>
+<span id=userinfo></span>
+<button id=themeBtn onclick="ssToggleTheme()" title="切换夜色/日间">🌙</button>
 <button class=green onclick="showUpload()">⬆ 提交片源</button>
 <button onclick="importDir()">📂 导入片库目录已有文件</button>
 <button onclick="ssLogout()">退出</button>
 </span></div>
 <div id=grid></div>
 <div id=playerbox>
-<div id=ptitle></div>
+<div id=ptitle class=meta></div>
 <video id=player controls preload=metadata src=""></video>
 <button onclick="closePlayer()">关闭播放</button>
 </div>
@@ -66,7 +62,7 @@ input,select{background:#222;color:#ddd;border:1px solid #555;padding:5px 8px;bo
 <div id=modal onclick="if(event.target===this)hideUpload()">
 <div class=mbox>
 <h3>⬆ 提交片源</h3>
-<div style="font-size:12px;color:#999;margin-bottom:10px">支持 zip / mp4 / mkv。zip 会自动抽取内部视频文件为片源（电视剧多集）；分片上传，支持断点续传，适合 4K 大文件。</div>
+<div class=hint>支持 zip / mp4 / mkv。zip 会自动抽取内部视频文件为片源（电视剧多集）；分片上传，支持断点续传，适合 4K 大文件。</div>
 <div class=mrow><input id=upfile type=file multiple></div>
 <div id=upfiles></div>
 <div style="text-align:right;margin-top:12px"><button class=primary id=upbtn onclick="startUpload()">开始上传</button> <button onclick="hideUpload()">关闭</button></div>
@@ -75,7 +71,7 @@ input,select{background:#222;color:#ddd;border:1px solid #555;padding:5px 8px;bo
 <div id=delmodal onclick="if(event.target===this)hideDel()">
 <div class=mbox>
 <h3>删除片源</h3>
-<div id=delmsg style="font-size:13px;color:#bbb;margin-bottom:14px"></div>
+<div id=delmsg style="font-size:13px;color:var(--text-muted);margin-bottom:14px"></div>
 <div style="text-align:right"><button class=warn onclick="doDel()">确认删除</button> <button onclick="hideDel()">取消</button></div>
 </div>
 </div>
@@ -96,7 +92,7 @@ const hash=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.a
 const LID=()=>parseInt(new URLSearchParams(location.search).get('id')||'0');
 async function boot(){
  const u=await ssBoot();if(!u)return;
- $('userinfo').textContent=u.display_name||u.username;
+ $('userinfo').textContent=u.display_name||u.username;ssThemeBtnLabel();
  await loadLib();
 }
 async function loadLib(){
@@ -110,7 +106,7 @@ async function loadLib(){
 }
 function render(){
  const el=$('grid');el.innerHTML='';
- if(!SRC.length){el.innerHTML='<div class="empty" style="color:#777;padding:40px;text-align:center">本片库还没有片源，点「⬆ 提交片源」上传，或「📂 导入片库目录已有文件」</div>';return}
+ if(!SRC.length){el.innerHTML='<div class=empty>本片库还没有片源，点「⬆ 提交片源」上传，或「📂 导入片库目录已有文件」</div>';return}
  for(const s of SRC){
   const enc=encodeURIComponent(s.path);
   const d=document.createElement('div');d.className='card';
@@ -246,7 +242,6 @@ function ckBadge(ck){
   const x=[];
   if(ck.summary&&ck.summary.fail)x.push(ck.summary.fail+' 不合格');
   if(ck.summary&&ck.summary.pending)x.push(ck.summary.pending+' 待确认');
-  if(ck.summary&&ck.summary.black_n)x.push(ck.summary.black_n+' 黑帧区');
   s=x.length?'（'+x.join(' / ')+'）':'';
  }
  return '🔎 片库检查：<b class="vb_'+ck.verdict+'">'+(M[ck.verdict]||ck.verdict)+'</b>'+s;
@@ -266,7 +261,7 @@ async function runCheck(enc){
  const path=decodeURIComponent(enc);
  setChk(path,'running','检查中…');
  const j=await ssJson('/api/libcheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:path})});
- $('status').textContent='片库检查运行中（含全片解码，长片需数分钟到数十分钟）';
+ $('status').textContent='片库检查运行中';
  pollCheck(enc);
 }
 async function pollCheck(enc){
@@ -293,13 +288,11 @@ async function showReport(enc){
  $('chktitle').textContent='片库检查报告：'+j.name;
  const VN={pass:'通过',pending:'待确认',fail:'打回',info:'记录'};
  const t=j.tech||{};
- let h='<div class="vline v_'+j.verdict+'">总体判定：'+(j.verdict_cn||VN[j.verdict])+' — 技术项自动检查；内容/来源需人工验收</div>';
+ let h='<div class="vline v_'+j.verdict+'">总体判定：'+(j.verdict_cn||VN[j.verdict])+' — 基于片头元数据的快速检查；画质/水印/硬字幕需人工看抽样帧</div>';
  h+='<div class=techline>'+(t.container||'?')+' · '+(t.codec||'?')+(t.profile?(' '+t.profile):'')+' · '+t.w+'x'+t.h
   +' · 帧率 '+(t.r_fps||'?')+(t.r_fps_v?(' ('+Number(t.r_fps_v).toFixed(3)+'fps)'):'')
-  +' · 时长 '+(t.duration_precise?(Number(t.duration_precise).toFixed(1)+'s'):'?')
-  +(t.frames_read?(' · 实读帧数 '+t.frames_read):'')
-  +(t.vbps?(' · 视频码率 '+(t.vbps/1e6).toFixed(1)+'Mbps'):'')
-  +(t.audio?('<br>音频：'+(t.audio.codec||'?')+' '+(t.audio.hz||'?')+'Hz '+(t.audio.channels!=null?t.audio.channels+'ch':'?')+(t.audio.bps?(' '+Math.round(t.audio.bps/1000)+'kbps'):'')):'');
+  +(t.duration_precise?(' · 时长 '+(Number(t.duration_precise).toFixed(1)+'s'):'')
+  +(t.frames_read?(' · 实读帧数 '+t.frames_read):'');
  h+='</div><table class=chktable><thead><tr><th>项</th><th>结论</th></tr></thead><tbody>';
  const LVN={pass:'通过',pending:'待确认',fail:'不通过',info:'记录'};
  for(const it of (j.items||[])){
@@ -308,13 +301,8 @@ async function showReport(enc){
     +'<td><span class="lv lv_'+it.level+'">'+(LVN[it.level]||it.level)+'</span>'+conc+'</td></tr>';
  }
  h+='</tbody></table>';
- if((j.black||[]).length){
-  h+='<div class=blklist><b>黑帧区间（切片避让）：</b>';
-  for(const b of j.black.slice(0,20))h+='<span class=blk>'+fmt(b.start)+'–'+fmt(b.end)+' ('+b.dur.toFixed(1)+'s)</span> ';
-  h+='</div>';
- }
  if((j.samples||[]).length){
-  h+='<div class=samples><b>抽样帧（人工复核画质/水印/伪影）：</b><br>';
+  h+='<div class=samples><b>抽样帧（人工复核画质/水印/硬字幕）：</b><br>';
   for(const f of j.samples)h+='<img src="/api/libcheck/frame?path='+enc+'&f='+encodeURIComponent(f)+'">';
   h+='</div>';
  }

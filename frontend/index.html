@@ -1,146 +1,811 @@
-<!DOCTYPE html><html lang=zh><head><meta charset=utf-8><title>SplitStudio 影片工作台</title>
+<!DOCTYPE html><html lang=zh class=dark><head><meta charset=utf-8><title>片库管理 · SplitStudio</title>
+<link rel=stylesheet href="/theme.css">
+<script src="/theme.js"></script>
 <style>
-body{margin:0;font-family:system-ui,'Segoe UI';background:#121212;color:#ddd}
-#top{padding:10px 20px;background:#1c1c1c;border-bottom:1px solid #333;display:flex;gap:14px;align-items:center;position:sticky;top:0;z-index:9}
-#top b{color:#e8a020;font-size:16px}
-button{background:#333;color:#ddd;border:1px solid #555;border-radius:4px;padding:5px 12px;cursor:pointer;font-size:13px}
-button.primary{background:#26466e}button.green{background:#1e4d2b}button.warn{background:#5d2a1f}button.small{padding:3px 8px;font-size:12px}
-input,select,textarea{background:#222;color:#ddd;border:1px solid #555;padding:5px 8px;border-radius:4px;font-size:13px}
-textarea{width:100%;box-sizing:border-box;resize:vertical;font-family:inherit}
-#toolbar{display:flex;gap:12px;align-items:center;padding:14px 20px 0}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:16px}
-.card{background:#1a1a1a;border:1px solid #333;border-radius:8px;overflow:hidden}
-.card img{width:100%;height:150px;object-fit:cover;background:#000;cursor:pointer}
-.cbody{padding:10px;font-size:13px}
-.cinfo{color:#999;font-size:12px;margin:4px 0}
-.cdesc{color:#aaa;font-size:12px;margin:4px 0;min-height:16px;max-height:34px;overflow:hidden}
-.caactions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.badge{display:inline-block;padding:1px 8px;border-radius:3px;font-size:12px}
-.b_movie{background:#26466e;color:#9cc3f0}.b_tv{background:#1e4d2b;color:#7ee2a8}
-#status{font-size:12px;color:#e8a020}
-#modal,#delmodal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto}
-.mbox{background:#1c1c1c;border:1px solid #444;border-radius:10px;padding:20px;max-width:480px;margin:0 auto}
-.mbox h3{margin:0 0 14px}
-.mrow{margin-bottom:10px}
-.mrow label{display:block;font-size:12px;color:#999;margin-bottom:3px}
-.mrow input,.mrow select{width:100%;box-sizing:border-box}
-.empty{color:#777;padding:40px;text-align:center;font-size:14px}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{font-size:14px;line-height:1.5;overflow:hidden}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:var(--border-muted);border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh}
+/* ---------- topbar ---------- */
+.topbar{display:flex;align-items:center;gap:20px;padding:0 22px;background:var(--topbar-bg);
+backdrop-filter:blur(16px);border-bottom:1px solid var(--topbar-border)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:.3px}
+.brand .logo{width:28px;height:28px;border-radius:8px;background:var(--primary-grad);
+display:grid;place-items:center;font-size:15px;color:#fff}
+.topbar .spacer{flex:1}
+.top-search{width:260px;height:34px;border:1px solid var(--border-muted);border-radius:8px;
+background:var(--bg-page);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--text-subtle)}
+.top-search input{background:none;border:none;outline:none;color:var(--text-primary);width:100%;font-size:13px}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--primary-grad);display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;cursor:default}
+/* ---------- shell ---------- */
+.shell{display:grid;grid-template-columns:250px 1fr;min-height:0}
+.sidebar{background:var(--topbar-bg);backdrop-filter:blur(16px);border-right:1px solid var(--topbar-border);padding:16px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.side-title{font-size:11px;color:var(--text-subtle);text-transform:uppercase;letter-spacing:1.2px;padding:6px 10px 8px;font-weight:700}
+.lib-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer;
+border:1px solid transparent;transition:.15s}
+.lib-item:hover{background:var(--bg-hover)}
+.lib-item.active{background:var(--bg-hover);border-color:var(--border-muted)}
+.lib-cover{width:34px;height:46px;border-radius:5px;flex:none;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;text-align:center;line-height:1.05;padding:2px}
+.lib-meta{min-width:0;flex:1}
+.lib-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-bright)}
+.lib-sub{font-size:11px;color:var(--text-muted);margin-top:2px}
+.lib-count{font-size:11px;color:var(--text-muted);background:var(--bg-hover);padding:1px 7px;border-radius:10px}
+.side-foot{margin-top:auto;padding:10px;border-top:1px solid var(--border-color);color:var(--text-faint);font-size:11px}
+.main{overflow-y:auto;padding:22px 26px 40px}
+.crumb{color:var(--text-muted);font-size:12px;margin-bottom:14px}
+.crumb b{color:var(--text-bright);font-weight:600}
+/* ---------- hero ---------- */
+.lib-hero{display:flex;gap:20px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;padding:18px;margin-bottom:20px}
+.hero-poster{width:112px;height:150px;border-radius:10px;flex:none;display:grid;place-items:center;text-align:center;
+font-weight:800;color:#fff;font-size:19px;line-height:1.25;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.4);overflow:hidden}
+.hero-poster img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+.hero-info{flex:1;min-width:0;display:flex;flex-direction:column}
+.hero-title{font-size:21px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--text-bright)}
+.hero-tags{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.tag{font-size:11px;padding:3px 9px;border-radius:6px;background:var(--bg-hover);color:var(--text-muted);border:1px solid var(--border-color)}
+.tag.type{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.hero-desc{color:var(--text-muted);font-size:12.5px;margin-top:11px;max-width:640px}
+.hero-stats{display:flex;gap:26px;margin-top:auto;padding-top:14px}
+.stat .n{font-size:19px;font-weight:700;color:var(--text-bright)}
+.stat .l{font-size:11px;color:var(--text-muted);margin-top:1px}
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border-color);margin-bottom:18px}
+.tab{padding:10px 16px;font-size:13px;color:var(--text-muted);border-bottom:2px solid transparent;cursor:pointer;font-weight:600}
+.tab:hover{color:var(--text-primary)}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.tab .badge{font-size:10px;background:var(--bg-hover);padding:1px 6px;border-radius:9px;margin-left:6px;color:var(--text-muted)}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.section-head h2{font-size:15px;font-weight:700;color:var(--text-bright)}
+.section-head .sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+/* ---------- source cards ---------- */
+.src-grid{display:flex;flex-direction:column;gap:9px;margin-bottom:24px}
+.src-card{display:grid;grid-template-columns:120px 1fr auto;gap:14px;align-items:center;
+background:var(--bg-card);border:1px solid var(--border-color);border-radius:10px;padding:11px;cursor:pointer;transition:.15s}
+.src-card:hover{border-color:var(--border-muted);background:var(--bg-inner)}
+.src-card.active{border-color:var(--primary);background:linear-gradient(90deg,rgba(124,58,237,.08),var(--bg-card))}
+.src-thumb{height:66px;border-radius:7px;position:relative;overflow:hidden;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.src-thumb img{width:100%;height:100%;object-fit:cover}
+.src-thumb .ph{position:absolute;inset:0;display:grid;place-items:center}
+.src-thumb .dur{position:absolute;right:5px;bottom:5px;background:rgba(0,0,0,.7);padding:1px 5px;border-radius:4px;font-size:10px;color:#fff}
+.src-body{min-width:0}
+.src-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-bright)}
+.src-file{font-size:11px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src-badges{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.src-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{font-size:10.5px;padding:2px 8px;border-radius:20px;display:inline-flex;align-items:center;gap:5px;font-weight:600;border:1px solid transparent}
+.pill .dot{width:6px;height:6px;border-radius:50%}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.ok .dot{background:var(--ok)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.warn .dot{background:var(--warn)}
+.pill.bad{background:var(--danger-bg);color:var(--danger)}.pill.bad .dot{background:var(--danger)}
+.pill.info{background:var(--primary);color:#fff}
+.pill.mute{background:var(--bg-hover);color:var(--text-muted)}
+.pill.purple{background:rgba(124,58,237,.14);color:#a78bfa}
+html.light .pill.purple{color:#6d28d9}
+.btn{padding:7px 13px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid var(--border-muted);
+background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-primary);cursor:pointer}
+.btn:hover{background:var(--bg-inner);border-color:var(--primary);color:var(--text-bright)}
+.btn.primary{background:var(--primary-grad);border-color:transparent;color:#fff}
+.btn.primary:hover{filter:brightness(1.12);color:#fff}
+.btn.sm{padding:5px 10px;font-size:11px}
+/* ---------- detail ---------- */
+.detail{display:grid;grid-template-columns:1fr 320px;gap:16px}
+.panel{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;overflow:hidden;margin-bottom:16px}
+.panel-head{padding:14px 16px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.panel-head h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--text-bright)}
+.panel-body{padding:16px}
+.panel-head .hint{font-size:11px;color:var(--text-subtle)}
+.detect-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.kv{background:var(--bg-inner);border:1px solid var(--border-color);border-radius:8px;padding:10px 12px}
+.kv .k{font-size:11px;color:var(--text-muted)}
+.kv .v{font-size:14px;font-weight:600;margin-top:3px;color:var(--text-bright)}
+.detect-note{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--warn-bg);border:1px solid rgba(210,153,34,.25);font-size:12px;color:var(--warn);display:flex;gap:8px}
+.empty{color:var(--text-subtle);padding:18px;text-align:center;font-size:13px;background:var(--bg-inner);border:1px dashed var(--border-muted);border-radius:10px}
+/* timeline */
+.tl-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--text-subtle);margin-bottom:6px}
+.tl{position:relative;height:74px;border-radius:8px;background:var(--bg-inner);border:1px solid var(--border-color);overflow:hidden;display:flex}
+.seg{height:100%;border-right:1px solid rgba(0,0,0,.5);cursor:pointer;position:relative;transition:.12s;display:grid;place-items:center}
+.seg:hover{filter:brightness(1.25)}
+.seg span{font-size:9px;color:rgba(255,255,255,.92);font-weight:700}
+.seg.acc{background:linear-gradient(180deg,rgba(46,204,113,.75),rgba(30,77,43,.85))}
+.seg.rej{background:var(--bg-hover)}
+.tl-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--text-muted);margin-top:6px}
+.clip-list{margin-top:14px;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;padding-right:4px}
+.clip-row{display:grid;grid-template-columns:34px 1fr 90px 74px 90px;gap:10px;align-items:center;padding:7px 9px;border-radius:7px;border:1px solid transparent;font-size:12px}
+.clip-row:hover{background:var(--bg-hover)}
+.clip-idx{width:26px;height:26px;border-radius:6px;background:var(--bg-hover);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--text-muted)}
+.clip-range{font-variant-numeric:tabular-nums;color:var(--text-bright);font-weight:600}
+.clip-dur{color:var(--text-muted)}
+.mini-bar{height:5px;border-radius:4px;background:var(--bg-hover);overflow:hidden}
+.mini-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--primary),#c084fc)}
+/* side column */
+.flow-step{display:flex;gap:10px;position:relative;padding-bottom:16px}
+.flow-step:last-child{padding-bottom:0}
+.flow-step::before{content:"";position:absolute;left:11px;top:22px;bottom:0;width:2px;background:var(--border-color)}
+.flow-step:last-child::before{display:none}
+.flow-dot{width:24px;height:24px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700;z-index:1;border:2px solid var(--bg-page)}
+.flow-dot.done{background:var(--ok);color:#04160a}
+.flow-dot.cur{background:var(--primary);color:#fff}
+.flow-dot.wait{background:var(--bg-hover);color:var(--text-muted)}
+.flow-dot.bad{background:var(--danger);color:#fff}
+.flow-txt b{font-size:12.5px;display:block;color:var(--text-bright)}
+.flow-txt span{font-size:11px;color:var(--text-muted)}
+.opt-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:8px}
+.opt-row .k{color:var(--text-muted)}
+.opt-row .v{font-weight:600;color:var(--text-bright)}
+.notice{font-size:11px;color:var(--text-muted);line-height:1.6;padding:10px;background:var(--bg-inner);border-radius:7px;border:1px solid var(--border-color)}
+/* ---------- modals ---------- */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);display:none;place-items:start center;z-index:100;padding:60px 20px;overflow:auto}
+.mask.show{display:grid}
+.modal{width:480px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border-muted);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden}
+.modal-head{padding:18px 20px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px}
+.modal-head h3{font-size:15px;font-weight:700;color:var(--text-bright)}
+.modal-body{padding:20px}
+.modal-body label{display:block;font-size:12px;color:var(--text-muted);margin:12px 0 4px}
+.modal-body input,.modal-body select,.modal-body textarea{width:100%;box-sizing:border-box;resize:vertical;font-family:inherit}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:10px}
+.uprow{margin:10px 0;font-size:12px}
+.upbar{height:8px;border-radius:4px;overflow:hidden;margin-top:4px;background:var(--bg-hover)}
+.upbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--primary),#c084fc);transition:width .25s}
+.upst{color:var(--text-muted);font-size:11px}.upst.ok{color:var(--ok)}.upst.err{color:var(--danger)}
+#upfiles{max-height:220px;overflow:auto;margin-top:8px}
+/* report modal */
+.chktable{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+.chktable th{background:var(--bg-inner);color:var(--text-muted);text-align:left;padding:7px 10px;border:1px solid var(--border-color)}
+.chktable td{border:1px solid var(--border-color);padding:7px 10px;color:var(--text-primary);line-height:1.6;vertical-align:top}
+.samples{margin-top:10px}.samples img{width:140px;margin:4px;border-radius:8px;background:#000}
+.hrlist{margin-top:10px;font-size:12px}.hrlist ul{margin:4px 0;padding-left:20px;color:var(--text-muted)}
+.vline{padding:8px 12px;border-radius:8px;margin:8px 0;font-weight:bold;font-size:13.5px}
+.v_pass{background:var(--ok-bg);color:var(--ok)}.v_fail{background:var(--danger-bg);color:var(--danger)}.v_pending{background:var(--warn-bg);color:var(--warn)}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg-inner);border:1px solid var(--border-muted);padding:11px 18px;border-radius:10px;font-size:12.5px;box-shadow:0 12px 40px rgba(0,0,0,.5);opacity:0;transition:.25s;z-index:200;pointer-events:none;color:var(--text-primary)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:980px){
+ .shell{grid-template-columns:1fr}
+ .sidebar{display:none}
+ .detail{grid-template-columns:1fr}
+ .src-card{grid-template-columns:80px 1fr}
+ .src-actions{grid-column:1/-1;justify-content:flex-end}
+ .detect-grid{grid-template-columns:repeat(2,1fr)}
+ .hero-poster{width:80px;height:110px}
+}
 </style></head><body>
-<div id=top><b>SplitStudio</b> 影片工作台
-<span id=status></span>
-<span style="margin-left:auto;display:flex;gap:10px;align-items:center">
-<span id=userinfo style="font-size:12px;color:#999"></span>
-<button onclick="ssLogout()">退出</button>
+<div class=app>
+<div class=topbar>
+<div class=brand><span class=logo>◈</span> 片库管理</div>
+<div class=spacer></div>
+<div class=top-search>🔍 <input id=q placeholder="搜索片库" oninput="renderLibList()"></div>
+<button id=themeBtn onclick="ssToggleTheme()" title="切换夜色/日间">🌙</button>
+<button class=btn onclick="showAudit()">📜 日志</button>
+<button class=btn onclick="showCfg()">⚙ 设置</button>
+<div class=avatar id=userAv>N</div>
+</div>
+<div class=shell>
+<aside class=sidebar>
+<div class=side-title style="display:flex;justify-content:space-between;align-items:center">片库列表
+<button class="btn sm primary" onclick="showAdd()">＋</button></div>
+<div id=libList></div>
+<div class=side-foot id=sideFoot></div>
+</aside>
+<main class=main>
+<div class=crumb>片库管理 / <b id=crumbName>—</b> / 源视频</div>
+<div class=lib-hero>
+<div class=hero-poster id=heroPoster>—</div>
+<div class=hero-info>
+<div class=hero-title><span id=heroName>—</span><span class="tag type" id=heroType></span>
+<span style="margin-left:auto;display:flex;gap:8px">
+<button class="btn sm" onclick="showEdit()">编辑</button>
+<button class="btn sm warn" onclick="showDelLib()">删除</button>
 </span></div>
-<div id=toolbar>
-<button class=green onclick="showAdd()">＋ 新建片库</button>
-<button onclick="showCfg()">⚙ 设置</button>
-<button onclick="showAudit()">📜 操作日志</button>
+<div class=hero-tags><span class=tag id=heroCreated></span><span class=tag id=heroDir></span></div>
+<div class=hero-desc id=heroDesc></div>
+<div class=hero-stats>
+<div class=stat><div class=n id=statSrc>0</div><div class=l>源视频</div></div>
+<div class=stat><div class=n id=statChk>0</div><div class=l>检测通过</div></div>
+<div class=stat><div class=n id=statReady>0</div><div class=l>已分片</div></div>
+<div class=stat><div class=n id=statClips>0</div><div class=l>已采纳分段</div></div>
 </div>
-<div id=grid></div>
+</div>
+</div>
+<div class=tabs>
+<div class="tab active">源视频 <span class=badge id=tabSrc>0</span></div>
+<div class=tab onclick="scrollTo2('detectCard')">片源检测 <span class=badge id=tabChk>0</span></div>
+<div class=tab onclick="scrollTo2('splitCard')">拆片结果 <span class=badge id=tabClip>0</span></div>
+</div>
+<div class=section-head>
+<div><h2>源视频 / 分集</h2><div class=sub id=srcSub></div></div>
+<div style="display:flex;gap:8px">
+<button class=btn onclick="importDir()">📂 导入片库目录</button>
+<button class="btn primary" onclick="showUpload()">⬆ 添加源视频</button>
+</div>
+</div>
+<div class=src-grid id=srcGrid></div>
+<div class=section-head style="margin-top:4px">
+<div><h2>源视频详情 · <span id=detName style="color:var(--primary)">—</span></h2><div class=sub id=detFile>—</div></div>
+<div style="display:flex;gap:8px">
+<button class=btn onclick="runCheckSel()">🔎 重新检测</button>
+<button class="btn primary" id=goSegsBtn onclick="goSegs()">🎬 分段编辑</button>
+</div>
+</div>
+<div class=detail>
+<div>
+<div class=panel id=detectCard>
+<div class=panel-head><h3>🔎 片源检测报告</h3><span id=detVerdict></span></div>
+<div class=panel-body id=detectBody><div class=empty>选择上方一个源视频查看检测结果</div></div>
+</div>
+<div class=panel id=splitCard>
+<div class=panel-head><h3>🎬 拆片结果 · 原片 ↔ 分段对应</h3><span class="pill mute" id=clipPill>尚未分片</span></div>
+<div class=panel-body id=splitBody><div class=empty>该源视频完成分片后，这里展示全片时间轴与已采纳分段</div></div>
+</div>
+</div>
+<div>
+<div class=panel>
+<div class=panel-head><h3>处理流程</h3><span class=hint>当前源视频</span></div>
+<div class=panel-body id=flowBody></div>
+</div>
+<div class=panel>
+<div class=panel-head><h3>操作</h3></div>
+<div class=panel-body>
+<div class=opt-row><span class=k>在线播放</span><button class="btn sm" onclick="playSel()">▶ 播放</button></div>
+<div class=opt-row><span class=k>导入目录已有文件</span><button class="btn sm" onclick="importDir()">📂 导入</button></div>
+<div class=opt-row><span class=k>删除该源视频</span><button class="btn sm warn" onclick="showDelSrc()">删除</button></div>
+<div class=notice>检片为片头快检（封装/画幅/分辨率/帧率/编码/字幕流）+ 抽样帧人工复核；分片在 GPU 上执行 TransNetV2 + YOLO。</div>
+</div>
+</div>
+<button class="btn primary" style="width:100%;padding:11px" id=enterSegsBtn onclick="goSegs()">进入分段编辑 →</button>
+</div>
+</div>
+</main>
+</div>
+</div>
 
-<div id=modal onclick="if(event.target===this)hideModal()">
-<div class=mbox>
-<h3 id=mtitle>新建片库</h3>
-<div class=mrow><label>片库名称 *</label><input id=m_name placeholder="如：流浪地球2"></div>
-<div class=mrow><label>片源介绍</label><textarea id=m_desc rows=3 placeholder="简介、来源、备注等"></textarea></div>
-<div class=mrow><label>影片类型 *</label>
-<select id=m_type><option value=movie>电影（单部片源）</option><option value=tv>电视剧（可多集）</option></select></div>
-<div style="text-align:right"><button class=primary onclick="saveLib()">保存</button> <button onclick="hideModal()">取消</button></div>
+<div class=mask id=uploadMask><div class=modal>
+<div class=modal-head><h3>⬆ 添加源视频</h3>
+<span style="margin-left:auto;display:flex;gap:6px">
+<button class="btn sm" id=tabUp onclick="switchUpTab('up')">⬆ 本地上传</button>
+<button class="btn sm" id=tabMedia onclick="switchUpTab('media')">📚 媒体资源库</button>
+</span></div>
+<div class=modal-body>
+<div id=upTab>
+<div class=notice>支持 zip / mp4 / mkv。zip 自动抽取内部视频为多集片源；8MB 分片断点续传，适合 4K。</div>
+<label>选择文件</label><input type=file id=upfile multiple>
+<div id=upfiles></div>
+</div>
+<div id=mediaTab style="display:none">
+<div class=notice>从外挂媒体资源目录直接引用登记（不搬运文件）；zip 会抽取视频到片库目录。已入库的文件会标灰并可过滤。</div>
+<label>媒体资源目录</label>
+<div style="display:flex;gap:8px"><select id=mediaDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
+<label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mediaOnlyNew onchange="renderMediaList()"> 只看未入库</label>
+<div id=mediaList style="max-height:320px;overflow:auto;margin-top:8px"></div>
+<div style="margin-top:10px;font-size:12px;color:var(--text-muted)">已选 <b id=mediaSelN>0</b> 项（<span id=mediaDirHint>在「⚙ 设置」里维护媒体资源目录</span>）</div>
 </div>
 </div>
-<div id=delmodal onclick="if(event.target===this)hideDel()">
-<div class=mbox>
-<h3>删除片库</h3>
-<div id=delmsg style="font-size:13px;color:#bbb;margin-bottom:14px"></div>
-<div style="text-align:right"><button class=warn onclick="doDel()">确认删除</button> <button onclick="hideDel()">取消</button></div>
+<div class=modal-foot>
+<button class=btn onclick="hideMask('uploadMask')">关闭</button>
+<button class="btn primary" id=upbtn onclick="startUpload()">开始上传</button>
+<button class="btn primary" id=mediaImportBtn style="display:none" onclick="importMedia()">登记所选 → 片库</button>
 </div>
+</div></div>
+
+<div class=mask id=libMask><div class=modal>
+<div class=modal-head><h3 id=libMTitle>新建片库</h3></div>
+<div class=modal-body>
+<label>片库名称 *</label><input id=m_name placeholder="如：流浪地球2">
+<label>片源介绍</label><textarea id=m_desc rows=3 placeholder="简介、来源、备注等"></textarea>
+<label>影片类型 *</label><select id=m_type><option value=movie>电影（单部片源）</option><option value=tv>电视剧（可多集）</option></select>
 </div>
-<div id=cfgmodal style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto">
-<div class=mbox>
-<h3>⚙ 设置</h3>
-<div class=mrow><label>片库目录</label><input id=c_lib></div>
-<div class=mrow><label>输出目录</label><input id=c_out></div>
-<div class=mrow><label>AI API 地址（OpenAI 兼容）</label><input id=c_base></div>
-<div class=mrow><label>AI 模型名</label><input id=c_model></div>
-<div class=mrow><label>AI API Key</label><input id=c_key type=password placeholder="***"></div>
-<div style="text-align:right"><button class=primary onclick="saveCfg()">保存设置</button> <button onclick="hideCfg()">关闭</button></div>
+<div class=modal-foot><button class=btn onclick="hideMask('libMask')">取消</button><button class="btn primary" onclick="saveLib()">保存</button></div>
+</div></div>
+
+<div class=mask id=delLibMask><div class=modal>
+<div class=modal-head><h3>删除片库</h3></div>
+<div class=modal-body><p id=delLibMsg style="font-size:13px;color:var(--text-muted)"></p></div>
+<div class=modal-foot><button class=btn onclick="hideMask('delLibMask')">取消</button><button class="btn warn" onclick="doDelLib()">确认删除</button></div>
+</div></div>
+
+<div class=mask id=delSrcMask><div class=modal>
+<div class=modal-head><h3>删除源视频</h3></div>
+<div class=modal-body><p id=delSrcMsg style="font-size:13px;color:var(--text-muted)"></p></div>
+<div class=modal-foot><button class=btn onclick="hideMask('delSrcMask')">取消</button><button class="btn warn" onclick="doDelSrc()">确认删除</button></div>
+</div></div>
+
+<div class=mask id=cfgMask><div class=modal>
+<div class=modal-head><h3>⚙ 设置</h3></div>
+<div class=modal-body>
+<label>片库目录</label><input id=c_lib>
+<label>输出目录</label><input id=c_out>
+<label>AI API 地址（OpenAI 兼容）</label><input id=c_base>
+<label>AI 模型名</label><input id=c_model>
+<label>AI API Key</label><input id=c_key type=password placeholder="***">
+<label>外挂媒体资源目录（每行一个，供「添加源视频 → 媒体资源库」扫描）</label>
+<textarea id=c_media rows=3 placeholder="E:\BaiduNetdiskDownload&#10;\\NAS\media"></textarea>
 </div>
-</div>
-<div id=auditmodal style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto">
-<div class=mbox style="max-width:820px">
-<h3>📜 操作日志（最近 300 条）</h3>
-<table class=chktable id=auditbody></table>
-<div style="text-align:right;margin-top:12px"><button onclick="hideAudit()">关闭</button></div>
-</div>
-</div>
-<style>.chktable{width:100%;border-collapse:collapse;font-size:12px}.chktable th{background:#242424;text-align:left;padding:6px 10px;border:1px solid #383838}.chktable td{border:1px solid #303030;padding:6px 10px;color:#ccc}</style>
+<div class=modal-foot><button class=btn onclick="hideMask('cfgMask')">关闭</button><button class="btn primary" onclick="saveCfg()">保存</button></div>
+</div></div>
+
+<div class=mask id=auditMask><div class=modal style="width:760px">
+<div class=modal-head><h3>📜 操作日志（最近 300 条）</h3></div>
+<div class=modal-body style="max-height:60vh;overflow:auto"><table class=chktable id=auditBody></table></div>
+<div class=modal-foot><button class=btn onclick="hideMask('auditMask')">关闭</button></div>
+</div></div>
+
+<div class=mask id=reportMask><div class=modal style="width:860px">
+<div class=modal-head><h3 id=repTitle>片源检测报告</h3></div>
+<div class=modal-body id=repBody style="max-height:64vh;overflow:auto"></div>
+<div class=modal-foot><button class=btn onclick="hideMask('reportMask')">关闭</button><button class="btn primary" onclick="if(REPENC){hideMask('reportMask');runCheck(REPENC)}">重新检测</button></div>
+</div></div>
+
+<div class=toast id=toast></div>
+
 <script src="/api.js"></script>
 <script>
+let LIBS=[],LIB=null,SRC=[],CHECKS={},SEGS=[],SEL=-1,DEL_LIB=null,DEL_SRC=null,EDIT_ID=null,POLL={},SEGCACHE={};
 const $=id=>document.getElementById(id);
-let LIBS=[],DELID=null,EDITID=null;
-async function boot(){const u=await ssBoot();if(!u)return;$('userinfo').textContent=u.display_name||u.username;loadLibs()}
+const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmt=t=>{const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+(s<10?'0':'')+s};
+const PALETTE=[['#3b5b8c','#1e2e47'],['#2f7d6b','#173e37'],['#a371f7','#5c3550'],['#8a6d3b','#4a3a1e'],['#5b8dee','#24406b'],['#7a5c9e','#3a2d52'],['#3d7a8c','#1e3e47']];
+function pal(id){return PALETTE[Math.abs(id)%PALETTE.length]}
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove('show'),2400)}
+function hideMask(id){$(id).classList.remove('show')}
+function scrollTo2(id){const el=$(id);if(el)el.scrollIntoView({behavior:'smooth'})}
+
+async function boot(){const u=await ssBoot();if(!u)return;$('userAv').textContent=(u.display_name||u.username||'U').slice(0,1);ssThemeBtnLabel();await loadLibs()}
 async function loadLibs(){
  const j=await ssJson('/api/libraries');LIBS=j.items;
- const el=$('grid');el.innerHTML='';
- if(!LIBS.length){el.innerHTML='<div class=empty>还没有片库，点「＋ 新建片库」创建</div>';return}
- for(const l of LIBS){
-  const d=document.createElement('div');d.className='card';
-  const cover=l.cover?('<img src="/api/thumb?path='+encodeURIComponent(l.cover)+'" onclick="openLib('+l.id+')">'):'<div style="height:150px;background:#000;color:#555;display:flex;align-items:center;justify-content:center;font-size:13px">暂无片源</div>';
-  const badge=l.type==='tv'?'<span class="badge b_tv">电视剧</span>':'<span class="badge b_movie">电影</span>';
-  d.innerHTML=cover+'<div class=cbody><b>'+esc(l.name)+'</b> '+badge
-   +'<div class=cinfo>片源 '+l.src_count+' 个 · 创建于 '+(l.created_at||'').slice(0,10)+'</div>'
-   +'<div class=cdesc>'+esc(l.desc||'')+'</div>'
-   +'<div class=caactions>'
-   +'<button class="small primary" onclick="openLib('+l.id+')">进入片库</button>'
-   +'<button class=small onclick="showEdit('+l.id+')">编辑</button>'
-   +'<button class="small warn" onclick="showDel('+l.id+')">删除</button>'
-   +'</div></div>';
-  el.appendChild(d);
- }
+ if(!LIB){const want=parseInt(new URLSearchParams(location.search).get('lib')||'0');LIB=LIBS.find(x=>x.id===want)||LIBS[0]||null}
+ renderLibList();
+ if(LIB)await loadLibDetail();else renderEmpty();
 }
-function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function openLib(id){location.href='/library.html?id='+id}
-function showAdd(){EDITID=null;$('mtitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';$('modal').style.display='block'}
-function showEdit(id){
- const l=LIBS.find(x=>x.id===id);if(!l)return;
- EDITID=id;$('mtitle').textContent='编辑片库';$('m_name').value=l.name;$('m_desc').value=l.desc||'';$('m_type').value=l.type;$('modal').style.display='block'}
-function hideModal(){$('modal').style.display='none'}
+function renderLibList(){
+ const q=($('q').value||'').toLowerCase();
+ const box=$('libList');
+ const list=LIBS.filter(l=>!q||l.name.toLowerCase().includes(q));
+ box.innerHTML=list.map(l=>{const c=pal(l.id);return '<div class="lib-item '+(LIB&&l.id===LIB.id?'active':'')+'" onclick="switchLib('+l.id+')">'
+  +'<div class=lib-cover style="background:linear-gradient(135deg,'+c[0]+','+c[1]+')">'+esc(l.name.slice(0,4))+'</div>'
+  +'<div class=lib-meta><div class=lib-name>'+esc(l.name)+'</div><div class=lib-sub>'+(l.type==='tv'?'电视剧':'电影')+' · '+l.src_count+' 源</div></div>'
+  +'<div class=lib-count>'+l.src_count+'</div></div>'}).join('')||'<div class=empty style="padding:12px">无匹配片库</div>';
+ const ts=LIBS.reduce((a,l)=>a+l.src_count,0);
+ $('sideFoot').textContent='共 '+LIBS.length+' 个片库 · '+ts+' 个源视频';
+}
+async function switchLib(id){
+ LIB=LIBS.find(x=>x.id===id);SEL=-1;SEGS=[];
+ renderLibList();
+ history.replaceState(null,'','/index.html?lib='+id);
+ await loadLibDetail();
+}
+function renderEmpty(){
+ $('crumbName').textContent='—';
+ $('srcGrid').innerHTML='<div class=empty style="grid-column:1/-1">还没有片库，点左侧「＋」创建</div>';
+ $('heroName').textContent='—';$('heroType').textContent='';$('heroDesc').textContent='';
+}
+async function loadLibDetail(){
+ if(!LIB)return;
+ const j=await ssJson('/api/libraries/'+LIB.id);
+ SRC=j.sources;CHECKS={};
+ for(const r of (j.checks||[])){
+  if(typeof r.summary==='string'){try{r.summary=JSON.parse(r.summary)}catch(e){r.summary={}}}
+  else if(!r.summary)r.summary={};
+  CHECKS[r.path]=r;
+ }
+ if(SEL>=SRC.length||SEL<0)SEL=SRC.length?0:-1;
+ renderHero();renderSources();renderDetail();
+}
+function renderHero(){
+ const l=LIB,c=pal(l.id);
+ $('crumbName').textContent=l.name;
+ const hp=$('heroPoster');
+ hp.style.background='linear-gradient(135deg,'+c[0]+','+c[1]+')';
+ hp.textContent=l.name.replace(/\s+/g,'<br>').slice(0,12);
+ $('heroName').textContent=l.name;
+ $('heroType').textContent=l.type==='tv'?'电视剧':'电影';
+ $('heroCreated').textContent='创建于 '+(l.created_at||'').slice(0,10);
+ $('heroDir').textContent=(l.desc||'').slice(0,60)||('类型：'+(l.type==='tv'?'电视剧（可多集）':'电影（单部片源）'));
+ $('heroDesc').textContent=l.desc||'';
+ const chkOk=SRC.filter(s=>CHECKS[s.path]&&CHECKS[s.path].verdict==='pass').length;
+ const ready=SRC.filter(s=>s.status==='ready').length;
+ $('statSrc').textContent=SRC.length;
+ $('statChk').textContent=chkOk;
+ $('statReady').textContent=ready;
+ $('tabSrc').textContent=SRC.length;
+ $('tabChk').textContent=SRC.filter(s=>CHECKS[s.path]&&['pass','pending','fail'].includes(CHECKS[s.path].verdict)).length;
+ $('srcSub').textContent=(l.type==='tv'?'电视剧':'电影')+' · '+SRC.length+' 个源视频，每个源视频独立检测与拆片';
+}
+function detectPill(s){
+ const ck=CHECKS[s.path];const v=ck&&ck.verdict;
+ if(POLL[s.path])return '<span class="pill info">⏳ 检测中</span>';
+ if(v==='pass')return '<span class="pill ok"><span class=dot></span>检测通过</span>';
+ if(v==='fail')return '<span class="pill bad"><span class=dot></span>打回</span>';
+ if(v==='pending')return '<span class="pill warn"><span class=dot></span>待确认</span>';
+ if(v==='running')return '<span class="pill info">⏳ 检测中</span>';
+ return '<span class="pill warn"><span class=dot></span>待检测</span>';
+}
+function scanPct(text){
+ const t=text||'';
+ if(/代理/.test(t))return [8,'生成 720p 代理'];
+ if(/TransNetV2|切点/.test(t))return [35,'TransNetV2 切点检测'];
+ if(/YOLO|人物/.test(t))return [68,'YOLO 人物跟踪'];
+ if(/聚合|打分/.test(t))return [92,'聚合打分'];
+ return [5,t||'准备中'];
+}
+function badgesHtml(i){
+ const s=SRC[i],ck=CHECKS[s.path];
+ let h=detectPill(s)+splitPill(s)+(s.w?('<span class="pill mute">'+s.w+'×'+s.h+'</span>'):'');
+ const p=POLL[s.path];
+ if(p)h+='<div class="ckbar" style="margin-top:6px;max-width:260px"><i style="width:'+(p.pct||0)+'%"></i></div>'
+      +'<div class="aiinfo">'+esc(p.text||'')+'</div>';
+ return h;
+}
+function splitPill(s){
+ if(s.status==='ready')return '<span class="pill purple">分片完成</span>';
+ if(s.status==='scanning')return '<span class="pill info">⏳ 分片中</span>';
+ if(s.status==='stopped'||s.status==='error')return '<span class="pill mute">'+(s.status==='stopped'?'已停止':'分片出错')+'</span>';
+ return '<span class="pill mute">待分片</span>';
+}
+function renderSources(){
+ const box=$('srcGrid');
+ if(!SRC.length){box.innerHTML='<div class=empty style="grid-column:1/-1">本片库还没有源视频，点「⬆ 添加源视频」上传，或「📂 导入片库目录」</div>';return}
+ box.innerHTML=SRC.map((s,i)=>{
+  const ck=CHECKS[s.path];
+  const th='<img src="/api/thumb?path='+encodeURIComponent(s.path)+'" loading=lazy>';
+  const dur=s.dur?fmt(s.dur):'';
+  let acts='<button class="btn sm" onclick="event.stopPropagation();playSrc('+i+')">▶ 播放</button>';
+  if(ck&&['pass','pending','fail'].includes(ck.verdict))acts+='<button class="btn sm" onclick="event.stopPropagation();showReport('+i+')">📄 报告</button>';
+  else acts+='<button class="btn sm" onclick="event.stopPropagation();runCheck('+i+')">🔎 检测</button>';
+  if(s.status==='scanning')acts+='<button class="btn sm warn" onclick="event.stopPropagation();stopScan('+i+')">■ 停止</button>';
+  else acts+='<button class="btn sm green" onclick="event.stopPropagation();startScan('+i+')">▶ 分片</button>';
+  if(s.status==='ready')acts+='<button class="btn sm primary" onclick="event.stopPropagation();goSegs('+i+')">🎬 分段</button>';
+  acts+='<button class="btn sm warn" onclick="event.stopPropagation();showDelSrc('+i+')">删除</button>';
+  return '<div class="src-card '+(i===SEL?'active':'')+'" onclick="selectSrc('+i+')">'
+   +'<div class=src-thumb>'+th+(dur?'<span class=dur>'+dur+'</span>':'')+'</div>'
+   +'<div class=src-body><div class=src-name>'+esc(s.name)+'</div>'
+   +'<div class=src-file>'+esc(s.path)+'</div>'
+   +'<div class=src-badges id=sbd_'+i+'>'+badgesHtml(i)+'</div></div>'
+   +'<div class=src-actions>'+acts+'</div></div>';
+ }).join('');
+}
+async function selectSrc(i){
+ SEL=i;SEGS=[];renderSources();renderDetail();
+ const s=SRC[SEL];
+ if(s&&s.status==='ready'){
+  if(SEGCACHE[s.id])SEGS=SEGCACHE[s.id];
+  else{try{const j=await ssJson('/api/segments/'+s.id);SEGS=j.segments||[];SEGCACHE[s.id]=SEGS}catch(e){}}
+  let acc=SEGS.filter(x=>x.accepted).length;
+  $('statClips').textContent=SRC.reduce((a,x)=>{const c=SEGCACHE[x.id];return a+(c?c.filter(y=>y.accepted).length:0)},0);
+  $('tabClip').textContent=acc;
+  renderSplit();
+ }else{renderSplit()}
+}
+function renderDetail(){
+ if(SEL<0||!SRC[SEL]){
+  $('detName').textContent='—';$('detFile').textContent='—';
+  $('detectBody').innerHTML='<div class=empty>选择上方一个源视频查看检测结果</div>';
+  $('splitBody').innerHTML='<div class=empty>该源视频完成分片后，这里展示全片时间轴与已采纳分段</div>';
+  $('clipPill').className='pill mute';$('clipPill').textContent='尚未分片';
+  $('detVerdict').innerHTML='';$('flowBody').innerHTML='';return;
+ }
+ const s=SRC[SEL],ck=CHECKS[s.path];
+ $('detName').textContent=s.name;
+ $('detFile').textContent=s.path;
+ // 检测报告
+ const v=ck?ck.verdict:null;
+ const VM={pass:['ok','检测通过'],pending:['warn','待确认'],fail:['bad','打回'],running:['info','检测中'],error:['bad','检测出错']};
+ $('detVerdict').innerHTML=v?('<span class="pill '+(VM[v]?VM[v][0]:'mute')+'"><span class=dot></span>'+(VM[v]?VM[v][1]:v)+'</span>'):'<span class="pill warn"><span class=dot></span>待检测</span>';
+ const sum=ck?(ck.summary||{}):{};
+ const kv=[];
+ kv.push(['视频编码',(sum.codec||(s.codec||'—'))]);
+ kv.push(['分辨率',(s.w?(s.w+' × '+s.h):'—')]);
+ kv.push(['帧率',(sum.fps?(sum.fps+' fps'):'—')]);
+ kv.push(['时长',(sum.dur?fmt(sum.dur):(s.dur?fmt(s.dur):'—'))]);
+ kv.push(['封装',sum.container||'—']);
+ kv.push(['字幕流',ck&&ck.summary&&ck.summary.subs?ck.summary.subs:'见完整报告']);
+ let note='';
+ if(v==='fail')note='⚠ 该片源存在打回项，点「完整报告」查看具体条目与人工确认清单。';
+ else if(v==='pending')note='⚠ 存在待确认项，建议查看完整报告并复核抽样帧。';
+ $('detectBody').innerHTML='<div class=detect-grid>'+kv.map(x=>'<div class=kv><div class=k>'+x[0]+'</div><div class=v>'+esc(String(x[1]))+'</div></div>').join('')+'</div>'
+  +(note?'<div class=detect-note>'+note+'</div>':'')
+  +(v&&v!=='running'?'<div style="margin-top:12px;text-align:right"><button class=btn onclick="showReport('+SEL+')">📄 查看完整报告</button></div>':'');
+ // 流程
+ const stV=v&&v!=='running';
+ const stS=s.status;
+ const flow=[
+  {st:'done',t:'片源导入',d:'源视频已入库'},
+  stV?{st:(v==='fail'?'bad':'done'),t:'片源检测',d:v==='fail'?'存在打回项，查看报告':(v==='pending'?'待确认项，人工复核':'检测通过')}
+     :{st:'wait',t:'片源检测',d:'尚未检测'},
+  (stS==='ready')?{st:'done',t:'智能分片',d:'分段已生成，可进入分段编辑'}
+   :(stS==='scanning')?{st:'cur',t:'智能分片',d:'TransNetV2 + YOLO 扫描中…'}
+   :(stS==='stopped'||stS==='error')?{st:'bad',t:'智能分片',d:s.progress||stS}
+   :{st:'wait',t:'智能分片',d:'检测通过后可开始'},
+  (stS==='ready')?{st:'cur',t:'分段编辑',d:'确认采纳分段并导出'}:{st:'wait',t:'分段编辑',d:'等待分片完成'},
+ ];
+ $('flowBody').innerHTML=flow.map(f=>'<div class=flow-step><div class="flow-dot '+f.st+'">'+(f.st==='done'?'✓':(f.st==='cur'?'•':(f.st==='bad'?'✕':'')))+'</div>'
+  +'<div class=flow-txt><b>'+f.t+'</b><span>'+f.d+'</span></div></div>').join('');
+ $('goSegsBtn').disabled=stS!=='ready';
+ $('enterSegsBtn').disabled=stS!=='ready';
+ renderSplit();
+}
+function renderSplit(){
+ const s=SRC[SEL];
+ if(!s||s.status!=='ready'||!SEGS.length){
+  $('clipPill').className='pill mute';$('clipPill').textContent='尚未分片';
+  $('splitBody').innerHTML='<div class=empty>'+(s&&s.status==='scanning'?'分片进行中，完成后自动展示时间轴':'该源视频完成分片后，这里展示全片时间轴与已采纳分段')+'</div>';
+  return;
+ }
+ const acc=SEGS.filter(x=>x.accepted);
+ const total=Math.max(s.dur||0,...SEGS.map(x=>x.end),1);
+ $('clipPill').className='pill purple';$('clipPill').textContent=acc.length+' 个已采纳分段';
+ $('splitBody').innerHTML='<div class=tl-labels><span>原片时间轴 00:00</span><span>分段 · 点击色块进入编辑</span><span>'+fmt(total)+'</span></div>'
+  +'<div class=tl>'+SEGS.map(x=>'<div class="seg '+(x.accepted?'acc':'rej')+'" style="width:'+Math.max(x.dur/total*100,.4)+'%" title="'+fmt(x.start)+'–'+fmt(x.end)+'" onclick="goSegs('+s.id+')"><span>'+fmt(x.start)+'</span></div>').join('')+'</div>'
+  +'<div class=tl-axis><span>00:00</span><span>'+fmt(total*0.25)+'</span><span>'+fmt(total*0.5)+'</span><span>'+fmt(total*0.75)+'</span><span>'+fmt(total)+'</span></div>'
+  +'<div class=clip-list>'+(acc.length?acc.map((x,i)=>'<div class=clip-row><div class=clip-idx>'+(i+1)+'</div>'
+   +'<div class=clip-range>'+fmt(x.start)+' → '+fmt(x.end)+'</div>'
+   +'<div class=mini-bar><i style="width:'+Math.min(x.dur/40*100,100)+'%"></i></div>'
+   +'<div class=clip-dur>'+x.dur.toFixed(1)+'s</div>'
+   +'<div class="pill ok" style="justify-content:center"><span class=dot></span>已采纳</div></div>').join('')
+   :'<div class=empty>暂无已采纳分段，进分段编辑勾选</div>')+'</div>';
+}
+// ---------- actions ----------
+function playSrc(i){const p=SRC[i].path;window.open('/api/vfile?path='+encodeURIComponent(p),'_blank')}
+function playSel(){if(SEL>=0)playSrc(SEL)}
+function goSegs(sid){const s=SRC[SEL];if(!s||s.status!=='ready'){toast('该源视频尚未完成分片');return}window.open('/segments.html?sid='+s.id,'_blank')}
+async function runCheck(i){
+ const s=SRC[i];const enc=encodeURIComponent(s.path);
+ POLL[s.path]={pct:2,text:'启动检测…'};
+ $('sbd_'+i).innerHTML=badgesHtml(i);
+ try{
+  await ssJson('/api/libcheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:s.path})});
+  pollCheck(i,enc);
+ }catch(e){toast('检测启动失败：'+e.message);POLL[s.path]=null;$('sbd_'+i).innerHTML=badgesHtml(i)}
+}
+function runCheckSel(){if(SEL>=0)runCheck(SEL)}
+async function pollCheck(i,enc){
+ const s=SRC[i];
+ let j;
+ try{ j=await ssJson('/api/libcheck/status?path='+enc); }
+ catch(e){ POLL[s.path]=null; if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i); return }
+ if(j.running){
+  const st=j.pstate||null;
+  const msg=(st&&st.msg?st.msg.replace(/^\[[^\]]*\]\s*/,''):(j.progress||'检测中…').replace(/^\[[^\]]*\]\s*/,''));
+  POLL[s.path]={pct:(st&&st.overall!=null)?st.overall:(st&&st.ind?50:0),text:msg};
+  if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
+  setTimeout(()=>pollCheck(i,enc),1200);
+  return;
+ }
+ POLL[s.path]=null;
+ await loadLibDetail();
+ const v=CHECKS[s.path]&&CHECKS[s.path].verdict;
+ if(v)toast('检测完成：'+({pass:'✓ 通过',pending:'⚠ 待确认',fail:'✗ 打回'}[v]||v));
+}
+async function startScan(i){
+ const s=SRC[i],ck=CHECKS[s.path];
+ if(ck&&ck.verdict==='fail'){if(!confirm('片库检查判定：✗ 打回。仍要开始分片？'))return}
+ else if(!ck){if(!confirm('该源视频尚未完成「片库检查」，建议先检测。仍要直接开始分片？'))return}
+ const j=await ssJson('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:s.path})});
+ POLL[s.path]={pct:3,text:'启动分片…'};
+ $('sbd_'+i).innerHTML=badgesHtml(i);
+ pollScan(i);
+}
+async function pollScan(i){
+ const s=SRC[i];
+ let j;
+ try{
+  const r=await ssFetch('/api/status/'+s.id);j=await r.json();
+ }catch(e){setTimeout(()=>pollScan(i),2000);return}
+ const src=j.source||{};
+ SRC[i]=Object.assign(SRC[i],src);
+ if(src.status==='scanning'){
+  const pt=scanPct(src.progress);
+  POLL[s.path]={pct:pt[0],text:pt[1]+'｜'+((j.log_tail||'').slice(-70))};
+  if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i);
+  if(SEL===i){renderDetail();$('detFile').textContent=(src.progress||'')+'｜'+j.log_tail}
+  setTimeout(()=>pollScan(i),2000);
+  return;
+ }
+ POLL[s.path]=null;
+ await loadLibDetail();
+ toast('分片结束：'+(src.status||''));
+}
+async function stopScan(i){
+ await ssJson('/api/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src_id:SRC[i].id})});
+ toast('已停止');loadLibDetail();
+}
+async function importDir(){
+ if(!LIB)return;
+ const j=await ssJson('/api/libraries/'+LIB.id+'/import',{method:'POST'});
+ toast(j.added.length?('已导入 '+j.added.length+' 个文件'):'片库目录没有新文件可导入');
+ loadLibDetail();
+}
+// ---------- upload ----------
+const CHUNK=8*1024*1024;
+function showUpload(){
+ if(LIB&&LIB.type==='movie'&&SRC.length>=1){if(!confirm('该片库类型为「电影」，已有 '+SRC.length+' 个片源，仍要继续提交？'))return}
+ $('upfile').value='';$('upfiles').innerHTML='';$('uploadMask').classList.add('show')}
+function hideUpload(){$('uploadMask').classList.remove('show')}
+function upRow(name){
+ const d=document.createElement('div');d.className='uprow';
+ d.innerHTML='<div style="font-weight:600;color:var(--text-bright)">'+esc(name)+'</div><div class=upbar><i style="width:0%"></i></div><div class=upst>等待上传</div>';
+ $('upfiles').appendChild(d);return d}
+function setUp(row,percent,text,cls){
+ row.querySelector('.upbar i').style.width=percent+'%';
+ const st=row.querySelector('.upst');st.textContent=text;st.className='upst'+(cls?' '+cls:'')}
+async function startUpload(){
+ if(!LIB){toast('请先选择片库');return}
+ const files=[...$('upfile').files];
+ if(!files.length){toast('请选择文件');return}
+ const bad=files.find(f=>!/\.(zip|mp4|mkv)$/i.test(f.name));
+ if(bad){toast('仅支持 zip / mp4 / mkv：'+bad.name);return}
+ $('upbtn').disabled=true;
+ for(const f of files){
+  const row=upRow(f.name);
+  try{
+   const init=await ssJson('/api/upload/init',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({lib_id:LIB.id,filename:f.name,size:f.size,chunk_size:CHUNK})});
+   const uid=init.upload_id,total=init.chunks;
+   let done=new Set(init.received||[]);
+   for(let i=0;i<total;i++){
+    if(done.has(i))continue;
+    let ok=false,lastErr=null;
+    for(let t=0;t<3&&!ok;t++){
+     try{
+      const buf=await f.slice(i*CHUNK,(i+1)*CHUNK).arrayBuffer();
+      await ssFetch('/api/upload/chunk?upload_id='+uid+'&index='+i,{method:'POST',body:buf});
+      ok=true;
+     }catch(e){lastErr=e;await new Promise(r=>setTimeout(r,1000*(t+1)))}
+    }
+    if(!ok)throw new Error('分片 '+i+' 上传失败，进度已保留，可重试续传');
+    setUp(row,Math.round(((i+1)/total)*100),'上传中 '+(i+1)+'/'+total+' 分片');
+   }
+   const doneJ=await ssJson('/api/upload/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({upload_id:uid})});
+   setUp(row,100,'完成：登记 '+doneJ.files+' 个片源','ok');
+  }catch(e){setUp(row,0,'失败：'+e.message,'err')}
+ }
+ $('upbtn').disabled=false;hideUpload();
+ toast('上传任务结束');
+ const j=await ssJson('/api/libraries');LIBS=j.items;LIB=LIBS.find(x=>x.id===LIB.id)||LIB;
+ await loadLibDetail();renderLibList();
+}
+// ---------- 媒体资源库导入 ----------
+let MEDIA_ITEMS=[],UP_TAB='up';
+function showUpload(){
+ if(LIB&&LIB.type==='movie'&&SRC.length>=1){if(!confirm('该片库类型为「电影」，已有 '+SRC.length+' 个片源，仍要继续提交？'))return}
+ $('upfile').value='';$('upfiles').innerHTML='';$('uploadMask').classList.add('show');
+ switchUpTab('up');
+}
+function switchUpTab(t){
+ UP_TAB=t;
+ $('upTab').style.display=t==='up'?'':'none';
+ $('mediaTab').style.display=t==='media'?'':'none';
+ $('upbtn').style.display=t==='up'?'':'none';
+ $('mediaImportBtn').style.display=t==='media'?'':'none';
+ $('tabUp').style.borderColor=t==='up'?'var(--primary)':'';
+ $('tabMedia').style.borderColor=t==='media'?'var(--primary)':'';
+ if(t==='media')loadMediaDirs();
+}
+async function loadMediaDirs(){
+ const j=await ssJson('/api/config');
+ const dirs=j.media_dirs||[];
+ $('mediaDir').innerHTML=dirs.length?dirs.map(d=>'<option value="'+esc(d)+'">'+esc(d)+'</option>').join(''):'<option value="">（未配置）</option>';
+ $('mediaDirHint').textContent=dirs.length?'扫描为递归 3 层，大目录可能需要数秒':'尚未配置媒体资源目录，请到「⚙ 设置」添加';
+ $('mediaList').innerHTML='<div class=empty>'+(dirs.length?'点「扫描」列出影片文件':'请先在「⚙ 设置」里添加媒体资源目录')+'</div>';
+ MEDIA_ITEMS=[];
+ renderMediaSel();
+}
+async function scanMedia(){
+ const dir=$('mediaDir').value;
+ if(!dir){toast('请先在「⚙ 设置」里配置媒体资源目录');return}
+ $('mediaList').innerHTML='<div class=empty>扫描中…</div>';
+ try{
+  const j=await ssJson('/api/media/list?dir='+encodeURIComponent(dir));
+  MEDIA_ITEMS=j.items||[];
+  if(j.error){$('mediaList').innerHTML='<div class=empty>'+esc(j.error)+'</div>';return}
+  renderMediaList();
+  toast('扫描到 '+MEDIA_ITEMS.length+' 个媒体文件');
+ }catch(e){$('mediaList').innerHTML='<div class=empty>扫描失败：'+esc(e.message)+'</div>'}
+}
+function renderMediaList(){
+ const onlyNew=$('mediaOnlyNew').checked;
+ const list=MEDIA_ITEMS.filter(x=>!onlyNew||!x.in_db);
+ if(!list.length){$('mediaList').innerHTML='<div class=empty>'+(MEDIA_ITEMS.length?'全部文件均已入库':'无媒体文件')+'</div>';renderMediaSel();return}
+ const gb=s=>s>1e9?(s/1e9).toFixed(2)+' GB':(s/1e6).toFixed(0)+' MB';
+ $('mediaList').innerHTML=list.map((x,i)=>{
+  const inLib=LIB&&x.lib_id===LIB.id;
+  const badge=x.in_db?(inLib?'<span class="pill ok">本片库已入库</span>':'<span class="pill mute">已入库（其他片库）</span>')
+                     :'<span class="pill purple">未入库</span>';
+  return '<div style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:7px;border:1px solid var(--border-color);margin-bottom:6px;background:var(--bg-inner)'+(x.in_db?';opacity:.55':'')+'">'
+   +'<input type=checkbox class=mediaChk data-path="'+esc(x.path)+'" onchange="renderMediaSel()" '+(x.in_db?'':'checked')+'>'
+   +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.name)+'</div>'
+   +'<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.path)+'</div></div>'
+   +'<div style="font-size:11px;color:var(--text-muted)">'+gb(x.size)+'</div>'+badge+'</div>';
+ }).join('');
+ renderMediaSel();
+}
+function renderMediaSel(){
+ const n=[...document.querySelectorAll('.mediaChk:checked')].length;
+ $('mediaSelN').textContent=n;
+ $('mediaImportBtn').disabled=!n;
+}
+async function importMedia(){
+ if(!LIB){toast('请先选择片库');return}
+ const paths=[...document.querySelectorAll('.mediaChk:checked')].map(x=>x.dataset.path);
+ if(!paths.length){toast('未选择文件');return}
+ $('mediaImportBtn').disabled=true;
+ try{
+  const j=await ssJson('/api/media/import',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({lib_id:LIB.id,paths:paths})});
+  toast('已登记 '+j.added+' 个片源'+(j.extracted?('（zip 抽取 '+j.extracted+'）'):'')+(j.skipped.length?('，跳过 '+j.skipped.length):''));
+  hideMask('uploadMask');
+  await loadLibDetail();renderLibList();
+  if(j.skipped.length)toast('跳过：'+j.skipped.slice(0,3).join('；'));
+ }catch(e){toast('导入失败：'+e.message)}
+ $('mediaImportBtn').disabled=false;
+}
+// ---------- lib modals ----------
+function showAdd(){EDIT_ID=null;$('libMTitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';$('libMask').classList.add('show')}
+function showEdit(){if(!LIB)return;EDIT_ID=LIB.id;$('libMTitle').textContent='编辑片库';$('m_name').value=LIB.name;$('m_desc').value=LIB.desc||'';$('m_type').value=LIB.type;$('libMask').classList.add('show')}
 async function saveLib(){
  const body={name:$('m_name').value,desc:$('m_desc').value,type:$('m_type').value};
  try{
-  if(EDITID)await ssJson('/api/libraries/'+EDITID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  else await ssJson('/api/libraries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  hideModal();$('status').textContent=EDITID?'片库已更新':'片库已创建';loadLibs();
- }catch(e){alert(e.message)}
+  if(EDIT_ID){await ssJson('/api/libraries/'+EDIT_ID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});toast('片库已更新')}
+  else{const r=await ssJson('/api/libraries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});LIB=LIBS.find(x=>x.id===r.id)||{id:r.id};toast('片库已创建')}
+  hideMask('libMask');await loadLibs();
+ }catch(e){toast(e.message)}
 }
-function showDel(id){
- DELID=id;const l=LIBS.find(x=>x.id===id);
- $('delmsg').textContent='确定删除片库「'+(l?l.name:'')+'」？片源文件不会被删除，仅解除登记。';
- $('delmodal').style.display='block'}
-function hideDel(){$('delmodal').style.display='none'}
-async function doDel(){
- if(!DELID)return;
- await ssJson('/api/libraries/'+DELID,{method:'DELETE'});
- hideDel();$('status').textContent='片库已删除';loadLibs();
+function showDelLib(){if(!LIB)return;$('delLibMsg').textContent='确定删除片库「'+LIB.name+'」？片源文件不会被删除，仅解除登记。';$('delLibMask').classList.add('show')}
+async function doDelLib(){
+ if(!LIB)return;
+ await ssJson('/api/libraries/'+LIB.id,{method:'DELETE'});
+ hideMask('delLibMask');LIB=null;SEL=-1;
+ toast('片库已删除');await loadLibs();
 }
+function showDelSrc(i){DEL_SRC=i;$('delSrcMsg').textContent='确定从片库删除源视频「'+SRC[i].name+'」？将删除登记与分段数据，不删除磁盘文件。';$('delSrcMask').classList.add('show')}
+async function doDelSrc(){
+ if(DEL_SRC==null)return;
+ await ssJson('/api/sources/'+SRC[DEL_SRC].id,{method:'DELETE'});
+ hideMask('delSrcMask');toast('源视频已删除');SEL=-1;await loadLibs();
+}
+// ---------- cfg / audit ----------
 async function showCfg(){
  const j=await ssJson('/api/config');
  $('c_lib').value=j.lib_dir||'';$('c_out').value=j.out_dir||'';
  $('c_base').value=j.ai.api_base||'';$('c_model').value=j.ai.model||'';$('c_key').value=j.ai.api_key||'';
- $('cfgmodal').style.display='block'}
-function hideCfg(){$('cfgmodal').style.display='none'}
+ $('c_media').value=(j.media_dirs||[]).join('\n');
+ $('cfgMask').classList.add('show')}
 async function saveCfg(){
  await ssJson('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
   lib_dir:$('c_lib').value,out_dir:$('c_out').value,
-  ai:{api_base:$('c_base').value,api_key:$('c_key').value,model:$('c_model').value}})});
- hideCfg();$('status').textContent='设置已保存';
+  ai:{api_base:$('c_base').value,api_key:$('c_key').value,model:$('c_model').value},
+  media_dirs:$('c_media').value.split('\n').map(x=>x.trim()).filter(Boolean)})});
+ hideMask('cfgMask');toast('设置已保存');
 }
 async function showAudit(){
  const j=await ssJson('/api/audit?limit=300');
  let h='<tr><th>时间</th><th>用户</th><th>操作</th><th>详情</th></tr>';
  for(const it of j.items)h+='<tr><td>'+(it.ts||'')+'</td><td>'+esc(it.username)+'</td><td>'+esc(it.action)+'</td><td>'+esc(it.detail)+'</td></tr>';
- $('auditbody').innerHTML=h;$('auditmodal').style.display='block'}
-function hideAudit(){$('auditmodal').style.display='none'}
+ $('auditBody').innerHTML=h;$('auditMask').classList.add('show')}
+// ---------- full report ----------
+let REPENC=null;
+async function showReport(i){
+ const s=SRC[i];REPENC=encodeURIComponent(s.path);
+ const r=await ssFetch('/api/libcheck/report?path='+REPENC);
+ if(!r.ok){toast('暂无完整报告');return}
+ const j=await r.json();
+ $('repTitle').textContent='片源检测报告：'+j.name;
+ const VN={pass:'通过',pending:'待确认',fail:'打回',info:'记录'};
+ const t=j.tech||{};
+ let h='<div class="vline v_'+j.verdict+'">总体判定：'+(j.verdict_cn||VN[j.verdict])+' — 基于片头元数据的快速检查；画质/水印/硬字幕需人工看抽样帧</div>';
+ h+='<table class=chktable><thead><tr><th>项</th><th>结论</th></tr></thead><tbody>';
+ const LVN={pass:'通过',pending:'待确认',fail:'不通过',info:'记录'};
+ for(const it of (j.items||[])){
+  const conc=it.conc||((LVN[it.level]||it.level)+(it.note?('，'+it.note):''));
+  h+='<tr><td><b>'+it.label+'</b>'+(it.value?('，'+it.value):'')+'</td>'
+   +'<td><span class="lv lv_'+it.level+'">'+(LVN[it.level]||it.level)+'</span>'+conc+'</td></tr>';
+ }
+ h+='</tbody></table>';
+ if((j.samples||[]).length){h+='<div class=samples><b>抽样帧（人工复核画质/水印/硬字幕）：</b><br>';
+  for(const f of j.samples)h+='<img src="/api/libcheck/frame?path='+REPENC+'&f='+encodeURIComponent(f)+'">';h+='</div>'}
+ if((j.human_review||[]).length)h+='<div class=hrlist><b>需人工确认：</b><ul>'+j.human_review.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>';
+ h+='<div class=meta style="margin-top:10px;color:var(--text-faint);font-size:12px">'+(j.disclaimer||'')+'</div>';
+ $('repBody').innerHTML=h;$('reportMask').classList.add('show');
+}
 boot();
 </script></body></html>
