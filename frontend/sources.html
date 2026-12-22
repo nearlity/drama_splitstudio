@@ -73,10 +73,24 @@ input[type=file]{width:100%}
 <div class=section-head>
 <div><h2>源长影片 <span class="pill mute" id=cnt>0</span></h2><div class=sub>上传后统一登记在此；拆片时在片库中关联选用</div></div>
 <button class="btn primary" onclick="showUpload()">⬆ 上传源长影片</button>
+<button class="btn" onclick="showMedia()">📂 本地识别</button>
 </div>
 <div id=srcList></div>
 </main>
 </div>
+
+<div class=mask id=mediaMask><div class=modal style="width:560px">
+<div class=modal-head><h3>📂 本地识别 · 挂载媒体库</h3></div>
+<div class=modal-body>
+<div class=notice>扫描「⚙ 设置 → 外挂媒体资源目录」中配置的挂载媒体库，递归 3 层列出影片文件。勾选后登记进片源库（引用原路径，不搬运文件）；zip 会抽取视频到片源库。</div>
+<label>媒体库目录</label>
+<div style="display:flex;gap:8px"><select id=mDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
+<label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mOnlyNew onchange="renderMediaList()"> 只看未入库</label>
+<div id=mList style="max-height:320px;overflow:auto;margin-top:8px"></div>
+<div style="margin-top:10px;font-size:12px;color:var(--text-muted)">已选 <b id=mSelN>0</b> 项（<span id=mDirHint>在「⚙ 设置」里维护外挂媒体资源目录</span>）</div>
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('mediaMask')">关闭</button><button class="btn primary" id=mImportBtn onclick="importMedia()">登记所选 → 片源库</button></div>
+</div></div>
 
 <div class=mask id=uploadMask><div class=modal>
 <div class=modal-head><h3>⬆ 上传源长影片</h3></div>
@@ -180,6 +194,62 @@ async function startUpload(){
  $('upbtn').disabled=false;hideMask('uploadMask');
  toast('上传任务结束');
  load();
+}
+// ---------- 本地识别（挂载媒体库扫描 → 登记） ----------
+let MEDIA_ITEMS=[];
+async function showMedia(){
+ $('mediaMask').classList.add('show');
+ $('mList').innerHTML='<div class=empty style="color:var(--text-subtle);padding:16px;text-align:center">加载中…</div>';
+ const j=await ssJson('/api/config');
+ const dirs=j.media_dirs||[];
+ $('mDir').innerHTML=dirs.length?dirs.map(d=>'<option value="'+esc(d)+'">'+esc(d)+'</option>').join(''):'<option value="">（未配置）</option>';
+ $('mDirHint').textContent=dirs.length?'扫描为递归 3 层，大目录可能需要数秒':'尚未配置外挂媒体资源目录，请到「⚙ 设置」添加';
+ MEDIA_ITEMS=[];
+ renderMediaList();
+}
+async function scanMedia(){
+ const dir=$('mDir').value;
+ if(!dir){toast('请先在「⚙ 设置」里配置外挂媒体资源目录');return}
+ $('mList').innerHTML='<div class=empty style="color:var(--text-subtle);padding:16px;text-align:center">扫描中…（大目录可能需要数秒）</div>';
+ try{
+  const j=await ssJson('/api/media/list?dir='+encodeURIComponent(dir));
+  if(j.error){$('mList').innerHTML='<div class=empty style="color:var(--danger);padding:16px;text-align:center">'+esc(j.error)+'</div>';return}
+  MEDIA_ITEMS=j.items||[];
+  renderMediaList();
+  toast('扫描到 '+MEDIA_ITEMS.length+' 个媒体文件');
+ }catch(e){$('mList').innerHTML='<div class=empty style="color:var(--danger);padding:16px;text-align:center">扫描失败：'+esc(e.message)+'</div>'}
+}
+function renderMediaList(){
+ const onlyNew=$('mOnlyNew').checked;
+ const list=MEDIA_ITEMS.filter(x=>!onlyNew||!x.in_db);
+ if(!list.length){$('mList').innerHTML='<div class=empty style="color:var(--text-subtle);padding:16px;text-align:center">'+(MEDIA_ITEMS.length?'全部文件均已入库':'无媒体文件')+'</div>';renderMediaSel();return}
+ $('mList').innerHTML=list.map(x=>{
+  const badge=x.in_db?'<span class="pill mute">已入库</span>':'<span class="pill purple">未入库</span>';
+  return '<div style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:7px;border:1px solid var(--border-color);margin-bottom:6px;background:var(--bg-inner)'+(x.in_db?';opacity:.55':'')+'">'
+   +'<input type=checkbox class=mChk data-path="'+esc(x.path)+'" onchange="renderMediaSel()" '+(x.in_db?'':'checked')+'>'
+   +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.name)+'</div>'
+   +'<div style="font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.path)+'</div></div>'
+   +'<div style="font-size:11px;color:var(--text-muted)">'+gb(x.size)+'</div>'+badge+'</div>';
+ }).join('');
+ renderMediaSel();
+}
+function renderMediaSel(){
+ const n=[...document.querySelectorAll('.mChk:checked')].length;
+ $('mSelN').textContent=n;
+ $('mImportBtn').disabled=!n;
+}
+async function importMedia(){
+ const paths=[...document.querySelectorAll('.mChk:checked')].map(x=>x.dataset.path);
+ if(!paths.length){toast('未选择文件');return}
+ $('mImportBtn').disabled=true;
+ try{
+  const j=await ssJson('/api/media/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paths:paths})});
+  toast('已登记 '+j.added+' 个片源进片源库'+(j.skipped.length?('，跳过 '+j.skipped.length):''));
+  hideMask('mediaMask');
+  load();
+  if(j.skipped.length)toast('跳过：'+j.skipped.slice(0,3).join('；'));
+ }catch(e){toast('导入失败：'+e.message)}
+ $('mImportBtn').disabled=false;
 }
 // ---------- 删除（二次弹窗 → 物理删除） ----------
 function delStart(id){
