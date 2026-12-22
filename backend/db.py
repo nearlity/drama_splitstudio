@@ -8,6 +8,15 @@ def migrate():
     c.execute('CREATE TABLE IF NOT EXISTS libraries(id INTEGER PRIMARY KEY, name TEXT NOT NULL, desc TEXT DEFAULT "", type TEXT DEFAULT "movie", created_by TEXT DEFAULT "", created_at TEXT, updated_at TEXT, deleted_at TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, display_name TEXT DEFAULT "", role TEXT DEFAULT "user", org_code TEXT DEFAULT "", created_at TEXT, last_login TEXT, deleted_at TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, ts TEXT, username TEXT, action TEXT, detail TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS lib_sources(lib_id INT, src_id INT, PRIMARY KEY(lib_id,src_id))')
+    c.execute('CREATE TABLE IF NOT EXISTS clips(id INTEGER PRIMARY KEY, lib_id INT, src_id INT, path TEXT UNIQUE, tag TEXT, start REAL, end REAL, dur REAL, size INT, created_at TEXT)')
+    # 迁移：旧 sources.lib_id 单向归属 → lib_sources 关联表
+    for r in c.execute('SELECT id,lib_id FROM sources WHERE lib_id IS NOT NULL').fetchall():
+        try:
+            c.execute('INSERT OR IGNORE INTO lib_sources(lib_id,src_id) VALUES(?,?)',(r['lib_id'],r['id']))
+            c.execute('UPDATE sources SET lib_id=NULL WHERE id=?',(r['id'],))
+        except Exception:
+            pass
     c.commit(); c.close()
 def conn():
     c=sqlite3.connect(DB)
@@ -100,7 +109,7 @@ def list_audit(limit=300):
 # ---------- 片库 ----------
 def list_libraries():
     c=conn()
-    rows=c.execute('SELECT l.*, (SELECT COUNT(*) FROM sources WHERE lib_id=l.id) src_count '
+    rows=c.execute('SELECT l.*, (SELECT COUNT(*) FROM lib_sources ls WHERE ls.lib_id=l.id) src_count '
         'FROM libraries l WHERE l.deleted_at IS NULL ORDER BY l.id DESC').fetchall()
     c.close(); return [dict(r) for r in rows]
 def get_library(lid):
@@ -126,5 +135,49 @@ def delete_source(sid):
     p=r['path']; c.execute('DELETE FROM segments WHERE src_id=?',(sid,)); c.execute('DELETE FROM sources WHERE id=?',(sid,))
     c.commit(); c.close(); return p
 def first_source_path(lid):
-    c=conn(); r=c.execute('SELECT path FROM sources WHERE lib_id=? ORDER BY id LIMIT 1',(lid,)).fetchone(); c.close()
+    c=conn(); r=c.execute('SELECT s.path FROM sources s JOIN lib_sources ls ON ls.src_id=s.id WHERE ls.lib_id=? ORDER BY s.id LIMIT 1',(lid,)).fetchone(); c.close()
     return r['path'] if r else None
+
+# ---------- 片库 ↔ 片源关联（多对多） ----------
+def set_lib_sources(lid,src_ids):
+    c=conn()
+    c.execute('DELETE FROM lib_sources WHERE lib_id=?',(lid,))
+    for sid in src_ids:
+        c.execute('INSERT OR IGNORE INTO lib_sources(lib_id,src_id) VALUES(?,?)',(lid,int(sid)))
+    c.commit(); c.close()
+def list_lib_source_ids(lid):
+    c=conn(); rows=c.execute('SELECT src_id FROM lib_sources WHERE lib_id=? ORDER BY src_id',(lid,)).fetchall(); c.close()
+    return [r['src_id'] for r in rows]
+def list_lib_sources_full(lid):
+    c=conn(); rows=c.execute('SELECT s.* FROM sources s JOIN lib_sources ls ON ls.src_id=s.id WHERE ls.lib_id=? ORDER BY s.id DESC',(lid,)).fetchall(); c.close()
+    return [dict(r) for r in rows]
+def list_source_libs(src_id):
+    c=conn(); rows=c.execute('SELECT l.id,l.name FROM libraries l JOIN lib_sources ls ON ls.lib_id=l.id WHERE ls.src_id=? AND l.deleted_at IS NULL',(src_id,)).fetchall(); c.close()
+    return [dict(r) for r in rows]
+def list_all_sources():
+    c=conn(); rows=c.execute('SELECT * FROM sources ORDER BY id DESC').fetchall(); c.close()
+    out=[]
+    for r in rows:
+        d=dict(r); d['libs']=list_source_libs(d['id']); out.append(d)
+    return out
+
+# ---------- 分片（短片产物，物理文件在片库文件夹） ----------
+def add_clip(lib_id,src_id,path,tag,start,end,dur,size):
+    c=conn()
+    c.execute('INSERT OR REPLACE INTO clips(lib_id,src_id,path,tag,start,end,dur,size,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        (lib_id,src_id,path,tag,start,end,dur,size,_now()))
+    c.commit(); c.close()
+def list_clips(lib_id):
+    c=conn(); rows=c.execute('SELECT * FROM clips WHERE lib_id=? ORDER BY tag',(lib_id,)).fetchall(); c.close()
+    return [dict(r) for r in rows]
+def get_clip(cid):
+    c=conn(); r=c.execute('SELECT * FROM clips WHERE id=?',(cid,)).fetchone(); c.close()
+    return dict(r) if r else None
+def delete_clip(cid):
+    c=conn(); r=c.execute('SELECT path FROM clips WHERE id=?',(cid,)).fetchone()
+    if not r: c.close(); return None
+    c.execute('DELETE FROM clips WHERE id=?',(cid,)); c.commit(); c.close()
+    return r['path']
+def max_clip_index():
+    c=conn(); r=c.execute('SELECT MAX(CAST(substr(tag,5) AS INT)) m FROM clips').fetchone(); c.close()
+    return (r['m'] or 0)

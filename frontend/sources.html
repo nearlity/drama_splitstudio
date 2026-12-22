@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang=zh class=dark><head><meta charset=utf-8><title>片源库 · SplitStudio</title>
+<link rel=stylesheet href="/theme.css">
+<script src="/theme.js"></script>
+<style>
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh}
+.topbar{display:flex;align-items:center;gap:20px;padding:0 22px;background:var(--topbar-bg);backdrop-filter:blur(16px);border-bottom:1px solid var(--topbar-border)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+.brand .logo{width:28px;height:28px;border-radius:8px;background:var(--primary-grad);display:grid;place-items:center;font-size:15px;color:#fff}
+a{color:var(--primary);text-decoration:none}
+.main{overflow-y:auto;padding:22px 26px 40px}
+.crumb{color:var(--text-muted);font-size:12px;margin-bottom:14px}
+.crumb b{color:var(--text-bright)}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.section-head h2{font-size:15px;font-weight:700;color:var(--text-bright)}
+.section-head .sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.notice{font-size:12px;color:var(--warn);background:var(--warn-bg);border:1px solid rgba(210,153,34,.25);border-radius:8px;padding:10px 12px;margin-bottom:14px;line-height:1.7}
+.src-card{display:grid;grid-template-columns:120px 1fr auto;gap:14px;align-items:center;
+background:var(--bg-card);border:1px solid var(--border-color);border-radius:10px;padding:11px;margin-bottom:9px}
+.src-thumb{height:66px;border-radius:7px;position:relative;overflow:hidden;display:grid;place-items:center;background:var(--bg-inner);color:var(--text-faint);font-size:11px}
+.src-thumb img{width:100%;height:100%;object-fit:cover}
+.src-body{min-width:0}
+.src-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-bright)}
+.src-file{font-size:11px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src-badges{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.src-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pill{font-size:10.5px;padding:2px 8px;border-radius:20px;display:inline-flex;align-items:center;gap:5px;font-weight:600;border:1px solid transparent}
+.pill .dot{width:6px;height:6px;border-radius:50%}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.ok .dot{background:var(--ok)}
+.pill.bad{background:var(--danger-bg);color:var(--danger)}.pill.bad .dot{background:var(--danger)}
+.pill.mute{background:var(--bg-hover);color:var(--text-muted)}
+.pill.purple{background:rgba(124,58,237,.14);color:#a78bfa}
+html.light .pill.purple{color:#6d28d9}
+.btn{padding:7px 13px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid var(--border-muted);
+background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-primary);cursor:pointer}
+.btn:hover{border-color:var(--primary);color:var(--text-bright)}
+.btn.primary{background:var(--primary-grad);border-color:transparent;color:#fff}
+.btn.primary:hover{filter:brightness(1.12);color:#fff}
+.btn.sm{padding:5px 10px;font-size:11px}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);display:none;place-items:start center;z-index:100;padding:60px 20px;overflow:auto}
+.mask.show{display:grid}
+.modal{width:480px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border-muted);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden}
+.modal-head{padding:18px 20px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px}
+.modal-head .ic{width:30px;height:30px;border-radius:8px;background:var(--danger-bg);color:var(--danger);display:grid;place-items:center;font-size:16px}
+.modal-head h3{font-size:15px;font-weight:700;color:var(--text-bright)}
+.modal-body{padding:20px}
+.modal-body p{font-size:13px;color:var(--text-muted);line-height:1.7}
+.filebox{background:var(--bg-inner);border:1px solid var(--border-color);border-radius:8px;padding:12px;margin:12px 0;font-size:12px;word-break:break-all}
+.filebox b{color:var(--text-bright)}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:10px}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.danger:hover{filter:brightness(1.1);color:#fff}
+label{display:block;font-size:12px;color:var(--text-muted);margin:12px 0 4px}
+input[type=file]{width:100%}
+.uprow{margin:10px 0;font-size:12px}
+.upbar{height:8px;border-radius:4px;overflow:hidden;margin-top:4px;background:var(--bg-hover)}
+.upbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--primary),#c084fc);transition:width .25s}
+.upst{color:var(--text-muted);font-size:11px}.upst.ok{color:var(--ok)}.upst.err{color:var(--danger)}
+#upfiles{max-height:220px;overflow:auto;margin-top:8px}
+.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg-inner);border:1px solid var(--border-muted);padding:11px 18px;border-radius:10px;font-size:12.5px;box-shadow:0 12px 40px rgba(0,0,0,.5);opacity:0;transition:.25s;z-index:200;pointer-events:none;color:var(--text-primary)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style></head><body>
+<div class=app>
+<div class=topbar>
+<div class=brand><span class=logo>◈</span> 片源库管理</div>
+<div class=spacer style="flex:1"></div>
+<a href="/index.html">← 返回片库</a>
+<button id=themeBtn class=btn onclick="ssToggleTheme()" title="切换夜色/日间">🌙</button>
+<button class=btn onclick="ssLogout()">退出</button>
+</div>
+<main class=main>
+<div class=crumb>片源库 / <b>源长影片</b></div>
+<div class=notice>⚠ 这里集中存放<strong>源长影片</strong>（未拆片的原始素材）。删除片源会<strong>从磁盘物理删除视频文件且不可恢复</strong>（双重确认）；已拆出的短片存放在各片库文件夹中，不受影响。片库与片源的关联在「片库管理」的片库列表中选择。</div>
+<div class=section-head>
+<div><h2>源长影片 <span class="pill mute" id=cnt>0</span></h2><div class=sub>上传后统一登记在此；拆片时在片库中关联选用</div></div>
+<button class="btn primary" onclick="showUpload()">⬆ 上传源长影片</button>
+</div>
+<div id=srcList></div>
+</main>
+</div>
+
+<div class=mask id=uploadMask><div class=modal>
+<div class=modal-head><h3>⬆ 上传源长影片</h3></div>
+<div class=modal-body>
+<div class=notice>支持 zip / mp4 / mkv。zip 自动抽取内部视频；8MB 分片断点续传，适合 4K。上传后进入片源库（不自动关联片库）。</div>
+<label>选择文件</label><input type=file id=upfile multiple>
+<div id=upfiles></div>
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('uploadMask')">关闭</button><button class="btn primary" id=upbtn onclick="startUpload()">开始上传</button></div>
+</div></div>
+
+<div class=mask id=delMask1><div class=modal>
+<div class=modal-head><div class=ic>⚠</div><h3>确认删除片源（第 1 步 / 共 2 步）</h3></div>
+<div class=modal-body>
+<p>即将把以下片源从片源库中移除登记：</p>
+<div class=filebox><b id=d1Name>—</b><br><span style="color:var(--muted)" id=d1Info></span></div>
+<p>该操作将进入第二步最终确认。如片源已关联片库，关联将一并解除；已拆出的短片不受影响。</p>
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('delMask1')">取消</button><button class="btn danger" onclick="toStep2()">下一步 →</button></div>
+</div></div>
+
+<div class=mask id=delMask2><div class=modal>
+<div class=modal-head><div class=ic>⚠</div><h3>最终确认 · 物理删除（第 2 步 / 共 2 步）</h3></div>
+<div class=modal-body>
+<p style="color:var(--danger);font-weight:600">此操作将从磁盘物理删除视频文件，不可恢复！</p>
+<div class=filebox><b id=d2Name>—</b></div>
+<p>请确认你已了解后果。短片（分片产物）不受影响。</p>
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('delMask2')">取消</button><button class="btn danger" id=d2Btn onclick="doHardDelete()">物理删除</button></div>
+</div></div>
+
+<div class=toast id=toast></div>
+<script src="/api.js"></script>
+<script>
+let ITEMS=[],DEL_ID=null;
+const $=id=>document.getElementById(id);
+const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmt=t=>{if(!t)return'—';const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+(s<10?'0':'')+s};
+const gb=s=>s==null?'—':(s>1e9?(s/1e9).toFixed(2)+' GB':(s/1e6).toFixed(0)+' MB');
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove('show'),2600)}
+function hideMask(id){$(id).classList.remove('show')}
+async function boot(){const u=await ssBoot();if(!u)return;$('themeBtn').textContent=document.documentElement.classList.contains('dark')?'🌙':'☀️';load()}
+async function load(){
+ const j=await ssJson('/api/sources/all');ITEMS=j.items;
+ $('cnt').textContent=ITEMS.length;
+ const el=$('srcList');el.innerHTML='';
+ if(!ITEMS.length){el.innerHTML='<div class=empty style="color:var(--text-subtle);padding:30px;text-align:center;background:var(--bg-inner);border:1px dashed var(--border-muted);border-radius:10px">片源库为空，点「⬆ 上传源长影片」或到片库管理「📂 导入片库目录」登记</div>';return}
+ for(const s of ITEMS){
+  const d=document.createElement('div');d.className='src-card';
+  const th=s.exists?'<img src="/api/thumb?path='+encodeURIComponent(s.path)+'" loading=lazy>':'文件缺失';
+  const libs=s.libs&&s.libs.length?s.libs.map(l=>'<span class="pill purple">'+esc(l.name)+'</span>').join(''):'<span class="pill mute">未关联片库</span>';
+  const existBadge=s.exists?'<span class="pill ok"><span class=dot></span>文件正常</span>':'<span class="pill bad"><span class=dot></span>文件缺失</span>';
+  d.innerHTML='<div class=src-thumb>'+th+'</div>'
+   +'<div class=src-body><div class=src-name>'+esc(s.name)+'</div>'
+   +'<div class=src-file>'+esc(s.path)+'</div>'
+   +'<div class=src-badges>'+existBadge+'<span class="pill mute">'+gb(s.size)+'</span>'+(s.dur?'<span class="pill mute">'+fmt(s.dur)+'</span>':'')+libs+'</div></div>'
+   +'<div class=src-actions><button class="btn sm warn" onclick="delStart('+s.id+')">🗑 删除</button></div>';
+  el.appendChild(d);
+ }
+}
+// ---------- 上传（分片断点续传 → 片源库） ----------
+const CHUNK=8*1024*1024;
+function showUpload(){$('upfile').value='';$('upfiles').innerHTML='';$('uploadMask').classList.add('show')}
+function upRow(name){
+ const d=document.createElement('div');d.className='uprow';
+ d.innerHTML='<div style="font-weight:600;color:var(--text-bright)">'+esc(name)+'</div><div class=upbar><i style="width:0%"></i></div><div class=upst>等待上传</div>';
+ $('upfiles').appendChild(d);return d}
+function setUp(row,percent,text,cls){
+ row.querySelector('.upbar i').style.width=percent+'%';
+ const st=row.querySelector('.upst');st.textContent=text;st.className='upst'+(cls?' '+cls:'')}
+async function startUpload(){
+ const files=[...$('upfile').files];
+ if(!files.length){toast('请选择文件');return}
+ const bad=files.find(f=>!/\.(zip|mp4|mkv)$/i.test(f.name));
+ if(bad){toast('仅支持 zip / mp4 / mkv：'+bad.name);return}
+ $('upbtn').disabled=true;
+ for(const f of files){
+  const row=upRow(f.name);
+  try{
+   const init=await ssJson('/api/upload/init',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({filename:f.name,size:f.size,chunk_size:CHUNK})});
+   const uid=init.upload_id,total=init.chunks;
+   let done=new Set(init.received||[]);
+   for(let i=0;i<total;i++){
+    if(done.has(i))continue;
+    let ok=false,lastErr=null;
+    for(let t=0;t<3&&!ok;t++){
+     try{
+      const buf=await f.slice(i*CHUNK,(i+1)*CHUNK).arrayBuffer();
+      await ssFetch('/api/upload/chunk?upload_id='+uid+'&index='+i,{method:'POST',body:buf});
+      ok=true;
+     }catch(e){lastErr=e;await new Promise(r=>setTimeout(r,1000*(t+1)))}
+    }
+    if(!ok)throw new Error('分片 '+i+' 上传失败，进度已保留，可重试续传');
+    setUp(row,Math.round(((i+1)/total)*100),'上传中 '+(i+1)+'/'+total+' 分片');
+   }
+   const doneJ=await ssJson('/api/upload/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({upload_id:uid})});
+   setUp(row,100,'完成：登记 '+doneJ.files+' 个片源','ok');
+  }catch(e){setUp(row,0,'失败：'+e.message,'err')}
+ }
+ $('upbtn').disabled=false;hideMask('uploadMask');
+ toast('上传任务结束');
+ load();
+}
+// ---------- 删除（二次弹窗 → 物理删除） ----------
+function delStart(id){
+ DEL_ID=id;const s=ITEMS.find(x=>x.id===id);if(!s)return;
+ $('d1Name').textContent=s.name;
+ $('d1Info').textContent=(s.libs&&s.libs.length?('已关联片库：'+s.libs.map(l=>l.name).join('、')+'；'):'未关联片库；')+'文件 '+(s.size?(gb(s.size)):'—');
+ $('delMask1').classList.add('show');
+}
+function toStep2(){
+ const s=ITEMS.find(x=>x.id===DEL_ID);if(!s)return;
+ $('d2Name').textContent=s.name+'（'+s.path+'）';
+ hideMask('delMask1');$('delMask2').classList.add('show');
+}
+async function doHardDelete(){
+ if(DEL_ID==null)return;
+ $('d2Btn').disabled=true;
+ try{
+  await ssJson('/api/sources/'+DEL_ID+'?hard=1',{method:'DELETE'});
+  hideMask('delMask2');toast('片源已物理删除');
+  load();
+ }catch(e){toast('删除失败：'+e.message)}
+ $('d2Btn').disabled=false;DEL_ID=null;
+}
+boot();
+</script></body></html>

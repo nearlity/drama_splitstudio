@@ -83,6 +83,15 @@ def cfg():
     return json.load(open(CFGF,encoding='utf-8-sig'))
 def save_cfg(c):
     json.dump(c,open(CFGF,'w',encoding='utf-8'),ensure_ascii=False,indent=1)
+def sources_dir():
+    d=cfg().get('sources_dir') or os.path.join(DATA,'sources')
+    os.makedirs(d,exist_ok=True); return d
+def libraries_root():
+    d=cfg().get('libraries_root') or os.path.join(DATA,'libraries')
+    os.makedirs(d,exist_ok=True); return d
+def lib_clips_dir(lid):
+    d=os.path.join(libraries_root(),'lib_%d'%lid)
+    os.makedirs(d,exist_ok=True); return d
 @app.get('/api/config')
 def api_cfg_get():
     c=cfg(); k=c.get('ai',{})
@@ -145,19 +154,19 @@ def api_media_list(dir: str = ''):
 @app.post('/api/media/import')
 async def api_media_import(req: Request):
     b=await req.json()
-    lid=int(b.get('lib_id') or 0)
-    if not db.get_library(lid): return JSONResponse({'error':'片库不存在'},status_code=404)
+    lid=int(b.get('lib_id') or 0)  # 可选：导入后关联到该片库
+    if lid and not db.get_library(lid): return JSONResponse({'error':'片库不存在'},status_code=404)
     paths=b.get('paths') or []
     if not paths: return JSONResponse({'error':'未选择文件'},status_code=400)
-    libdir=cfg()['lib_dir']; os.makedirs(libdir,exist_ok=True)
-    reg={_normcase(s['path']) for s in db.list_sources()}
-    added,skipped,extracted=0,[],0
+    sroot=sources_dir()
+    reg={_normcase(s['path']) for s in db.list_all_sources()}
+    added,skipped,extracted,new_ids=0,[],0,[]
     for p in paths:
         p=str(p)
         if not os.path.exists(p): skipped.append(p+' (文件不存在)'); continue
         ext=os.path.splitext(p)[1].lower()
         if ext=='.zip':
-            # zip：抽取内部视频到片库目录（与上传流程一致），zip 本体不删
+            # zip：抽取内部视频到片源库（与上传流程一致），zip 本体不删
             try:
                 with zipfile.ZipFile(p) as z:
                     for zi in z.infolist():
@@ -171,19 +180,39 @@ async def api_media_import(req: Request):
                                 try: bn=zi.filename.encode('cp437').decode(enc); break
                                 except Exception: continue
                         bn=os.path.basename(bn)
-                        fp=_unique_dest(libdir,bn)
+                        fp=_unique_dest(sroot,bn)
                         with z.open(zi) as src, open(fp,'wb') as out: shutil.copyfileobj(src,out,1024*1024)
-                        _register_video(fp,lid); added+=1; extracted+=1
+                        new_ids.append(_register_video(fp,None)); added+=1; extracted+=1
             except Exception as e:
                 skipped.append(os.path.basename(p)+' (zip 解压失败: %s)'%str(e)[:80])
         elif ext in VID_EXTS:
             if _normcase(p) in reg:
                 skipped.append(os.path.basename(p)+' (已入库)'); continue
-            _register_video(p,lid); added+=1
+            new_ids.append(_register_video(p,None)); added+=1
         else:
             skipped.append(os.path.basename(p)+' (不支持的格式)')
-    db.audit(req.state.user['username'],'media_import','%d 个登记到 lib%d (%d zip 抽取)'%(added,lid,extracted))
+    if lid and new_ids:
+        ids=set(db.list_lib_source_ids(lid))|set(new_ids)
+        db.set_lib_sources(lid,sorted(ids))
+    db.audit(req.state.user['username'],'media_import','%d 个登记到片源库(%d zip 抽取, 关联 lib%s)'%(added,extracted,lid or '-'))
     return {'added':added,'extracted':extracted,'skipped':skipped}
+
+# ---------- 分片（短片产物，物理文件在片库文件夹） ----------
+@app.get('/api/clips/{lid}')
+def api_clips(lid: int):
+    if not db.get_library(lid): return JSONResponse({'error':'not found'},status_code=404)
+    return {'items':db.list_clips(lid)}
+@app.delete('/api/clips/{cid}')
+def api_clip_del(cid: int):
+    # 删除分片 = 硬删除短片文件；源视频不做任何删除
+    c=db.get_clip(cid)
+    if not c: return JSONResponse({'error':'not found'},status_code=404)
+    p=c['path']
+    if os.path.exists(p):
+        try: os.remove(p)
+        except OSError as e: return JSONResponse({'error':'文件删除失败：%s'%str(e)[:150]},status_code=500)
+    db.delete_clip(cid)
+    return {'deleted':True,'path':p}
 @app.get('/api/library')
 def api_library():
     lib=cfg()['lib_dir']
@@ -348,14 +377,14 @@ def api_cut_status(sid: int):
 @app.post('/api/export/{sid}')
 def api_export(sid: int):
     import zipfile
-    segs=[x for x in db.get_segments(sid) if x['accepted']]
-    outdir=cfg()['out_dir']
+    libs=db.list_source_libs(sid)
+    clips=[c for c in (db.list_clips(libs[0]['id']) if libs else []) if c['src_id']==sid]
+    outdir=(os.path.dirname(clips[0]['path']) if clips else cfg().get('out_dir',''))
+    os.makedirs(outdir,exist_ok=True)
     zfp=os.path.join(outdir,'export_src%d.zip'%sid)
     with zipfile.ZipFile(zfp,'w',zipfile.ZIP_STORED) as z:
-        for i,sg in enumerate(segs):
-            tag='Case%06d'%(cfg().get('start_index',200001)+i)
-            fp=os.path.join(outdir,tag+'.mp4')
-            if os.path.exists(fp): z.write(fp,tag+'.mp4')
+        for c in clips:
+            if os.path.exists(c['path']): z.write(c['path'],c['tag']+'.mp4')
     return FileResponse(zfp,media_type='application/zip',filename='split_export_src%d.zip'%sid)
 @app.post('/api/libcheck')
 async def api_libcheck_start(req: Request):
@@ -428,6 +457,8 @@ async def api_lib_add(req: Request):
     typ=b.get('type') or 'movie'
     if typ not in ('movie','tv'): return JSONResponse({'error':'影片类型无效'},status_code=400)
     lid=db.add_library(name,(b.get('desc') or '').strip(),typ,req.state.user['username'])
+    if isinstance(b.get('source_ids'),list):
+        db.set_lib_sources(lid,[int(x) for x in b['source_ids'] if str(x).isdigit()])
     return {'id':lid}
 @app.put('/api/libraries/{lid}')
 async def api_lib_edit(lid: int, req: Request):
@@ -437,6 +468,8 @@ async def api_lib_edit(lid: int, req: Request):
     if 'desc' in b: kw['desc']=(b.get('desc') or '').strip()
     if b.get('type') in ('movie','tv'): kw['type']=b['type']
     db.update_library(lid,**kw)
+    if isinstance(b.get('source_ids'),list):
+        db.set_lib_sources(lid,[int(x) for x in b['source_ids'] if str(x).isdigit()])
     return {'updated':True}
 @app.delete('/api/libraries/{lid}')
 def api_lib_del(lid: int):
@@ -478,20 +511,23 @@ async def api_lib_ai_desc(lid: int, req: Request):
 def api_lib_detail(lid: int):
     l=db.get_library(lid)
     if not l: return JSONResponse({'error':'not found'},status_code=404)
-    return {'library':l,'sources':db.list_library_sources(lid),'checks':db.list_checks()}
+    return {'library':l,'sources':db.list_lib_sources_full(lid),'checks':db.list_checks(),
+            'clips':db.list_clips(lid),'assoc_ids':db.list_lib_source_ids(lid)}
 @app.post('/api/libraries/{lid}/import')
 def api_lib_import(lid: int):
-    # 把片库目录里尚未入库的视频文件登记到该片库
+    # 把片库目录里尚未入库的视频文件登记到片源库并关联到该片库
     l=db.get_library(lid)
     if not l: return JSONResponse({'error':'not found'},status_code=404)
-    lib=cfg()['lib_dir']; added=[]
+    lib=cfg()['lib_dir']; added=[]; new_ids=[]
     if os.path.isdir(lib):
-        known={s['path'] for s in db.list_sources()}
+        known={_normcase(s['path']) for s in db.list_all_sources()}
         for f in sorted(os.listdir(lib)):
             fp=os.path.join(lib,f)
-            if f.lower().endswith(VID_EXTS) and fp not in known:
-                db.add_source(fp,f,None,None,None,None,'[]',lib_id=lid)
+            if f.lower().endswith(VID_EXTS) and _normcase(fp) not in known:
+                new_ids.append(db.add_source(fp,f,None,None,None,None,'[]'))
                 added.append(f)
+    ids=set(db.list_lib_source_ids(lid))|set(new_ids)
+    db.set_lib_sources(lid,sorted(ids))
     return {'added':added}
 
 # ---------- 分片断点续传上传（支持 4K 大文件，zip/mp4/mkv） ----------
@@ -517,8 +553,8 @@ def _register_video(fp,lib_id):
 @app.post('/api/upload/init')
 async def api_up_init(req: Request):
     b=await req.json()
-    lid=int(b.get('lib_id') or 0)
-    if not db.get_library(lid): return JSONResponse({'error':'片库不存在'},status_code=404)
+    lid=int(b.get('lib_id') or 0)  # 可选：上传后自动关联到该片库
+    if lid and not db.get_library(lid): return JSONResponse({'error':'片库不存在'},status_code=404)
     fn=os.path.basename(b.get('filename') or '')
     ext=os.path.splitext(fn)[1].lower()
     if ext not in UP_EXTS: return JSONResponse({'error':'仅支持 zip / mp4 / mkv'},status_code=400)
@@ -551,12 +587,12 @@ async def api_up_complete(req: Request):
     got={int(f.split('_')[1]) for f in os.listdir(d) if f.startswith('chunk_')}
     missing=[i for i in range(total) if i not in got]
     if missing: return JSONResponse({'error':'分片缺失','missing':missing[:50]},status_code=400)
-    lib=cfg()['lib_dir']; os.makedirs(lib,exist_ok=True)
-    dest=_unique_dest(lib,meta['filename'])
+    sroot=sources_dir()
+    dest=_unique_dest(sroot,meta['filename'])
     with open(dest,'wb') as out:
         for i in range(total):
             with open(os.path.join(d,'chunk_%d'%i),'rb') as f: shutil.copyfileobj(f,out,1024*1024)
-    lid=meta['lib_id']; ext=os.path.splitext(dest)[1].lower()
+    lid=meta.get('lib_id') or 0; ext=os.path.splitext(dest)[1].lower()
     src_ids=[]
     if ext=='.zip':
         # zip 片源：抽取内部视频文件作为多集片源
@@ -573,20 +609,43 @@ async def api_up_complete(req: Request):
                         try: bn=zi.filename.encode('cp437').decode(enc); break
                         except Exception: continue
                 bn=os.path.basename(bn)
-                fp=_unique_dest(lib,bn)
+                fp=_unique_dest(sroot,bn)
                 with z.open(zi) as src, open(fp,'wb') as out: shutil.copyfileobj(src,out,1024*1024)
-                src_ids.append(_register_video(fp,lid))
+                src_ids.append(_register_video(fp,None))
         try: os.remove(dest)
         except OSError: pass
     else:
-        src_ids.append(_register_video(dest,lid))
+        src_ids.append(_register_video(dest,None))
+    if lid:
+        ids=set(db.list_lib_source_ids(lid))|set(src_ids)
+        db.set_lib_sources(lid,sorted(ids))
     shutil.rmtree(d,ignore_errors=True)
-    db.audit(req.state.user['username'],'upload',os.path.basename(dest)+' -> lib%d'%lid)
+    db.audit(req.state.user['username'],'upload',os.path.basename(dest)+' -> sources(%s)'%('lib%d'%lid if lid else '未关联'))
     return {'files':len(src_ids),'src_ids':src_ids}
+
+# ---------- 片源库（源长影片集中管理） ----------
+@app.get('/api/sources/all')
+def api_sources_all():
+    items=[]
+    for s in db.list_all_sources():
+        d=dict(s)
+        try: d['size']=os.path.getsize(s['path']) if os.path.exists(s['path']) else None
+        except OSError: d['size']=None
+        d['exists']=os.path.exists(s['path'])
+        items.append(d)
+    return {'items':items}
 @app.delete('/api/sources/{sid}')
-def api_source_del(sid: int):
-    p=db.delete_source(sid)
-    if not p: return JSONResponse({'error':'not found'},status_code=404)
-    return {'deleted':True,'path':p}
+def api_source_del(sid: int, hard: int = 0):
+    # 源片管理删除：hard=1 物理删除视频文件（二次确认后调用）；否则仅解除登记
+    s=db.get_source(sid)
+    if not s: return JSONResponse({'error':'not found'},status_code=404)
+    p=s['path']
+    if hard:
+        try:
+            if os.path.exists(p): os.remove(p)
+        except OSError as e:
+            return JSONResponse({'error':'文件删除失败：%s'%str(e)[:150]},status_code=500)
+    db.delete_source(sid)
+    return {'deleted':True,'hard':bool(hard),'path':p}
 
 app.mount('/', StaticFiles(directory=os.path.join(ROOT,'..','frontend'),html=True), name='ui')

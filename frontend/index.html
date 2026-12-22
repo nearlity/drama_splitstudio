@@ -177,6 +177,7 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=spacer></div>
 <div class=top-search>🔍 <input id=q placeholder="搜索片库" oninput="renderLibList()"></div>
 <button id=themeBtn onclick="ssToggleTheme()" title="切换夜色/日间">🌙</button>
+<a class=btn href="/sources.html" style="display:inline-flex;align-items:center;text-decoration:none">🎬 片源库</a>
 <button class=btn onclick="showAudit()">📜 日志</button>
 <button class=btn onclick="showCfg()">⚙ 设置</button>
 <div class=avatar id=userAv>N</div>
@@ -218,7 +219,8 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div><h2>源视频 / 分集</h2><div class=sub id=srcSub></div></div>
 <div style="display:flex;gap:8px">
 <button class=btn onclick="importDir()">📂 导入片库目录</button>
-<button class="btn primary" onclick="showUpload()">⬆ 添加源视频</button>
+<a class=btn href="/sources.html" style="display:inline-flex;align-items:center;text-decoration:none">⬆ 上传源影片</a>
+<button class="btn primary" onclick="showAssoc()">🔗 关联片源</button>
 </div>
 </div>
 <div class=src-grid id=srcGrid></div>
@@ -239,6 +241,10 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=panel-head><h3>🎬 拆片结果 · 原片 ↔ 分段对应</h3><span class="pill mute" id=clipPill>尚未分片</span></div>
 <div class=panel-body id=splitBody><div class=empty>该源视频完成分片后，这里展示全片时间轴与已采纳分段</div></div>
 </div>
+<div class=panel id=clipsCard>
+<div class=panel-head><h3>🎞 短片 / 分片（物理文件在片库文件夹）</h3><span class=hint id=clipsDir></span></div>
+<div class=panel-body id=clipsBody><div class=empty>在分段编辑中「⬇ 导出已采纳」后，短片文件落在本片库文件夹并列于此；删除短片会硬删除文件，源视频不受影响</div></div>
+</div>
 </div>
 <div>
 <div class=panel>
@@ -250,7 +256,7 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=panel-body>
 <div class=opt-row><span class=k>在线播放</span><button class="btn sm" onclick="playSel()">▶ 播放</button></div>
 <div class=opt-row><span class=k>导入目录已有文件</span><button class="btn sm" onclick="importDir()">📂 导入</button></div>
-<div class=opt-row><span class=k>删除该源视频</span><button class="btn sm warn" onclick="showDelSrc()">删除</button></div>
+<div class=opt-row><span class=k>解除与本片库的关联</span><button class="btn sm warn" onclick="unassocSel()">解除关联</button></div>
 <div class=notice>检片为片头快检（封装/画幅/分辨率/帧率/编码/字幕流）+ 抽样帧人工复核；分片在 GPU 上执行 TransNetV2 + YOLO。</div>
 </div>
 </div>
@@ -262,19 +268,19 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 </div>
 
 <div class=mask id=uploadMask><div class=modal>
-<div class=modal-head><h3>⬆ 添加源视频</h3>
+<div class=modal-head><h3>⬆ 添加源视频 → 片源库</h3>
 <span style="margin-left:auto;display:flex;gap:6px">
 <button class="btn sm" id=tabUp onclick="switchUpTab('up')">⬆ 本地上传</button>
 <button class="btn sm" id=tabMedia onclick="switchUpTab('media')">📚 媒体资源库</button>
 </span></div>
 <div class=modal-body>
 <div id=upTab>
-<div class=notice>支持 zip / mp4 / mkv。zip 自动抽取内部视频为多集片源；8MB 分片断点续传，适合 4K。</div>
+<div class=notice>上传到「片源库」并自动关联当前片库。支持 zip / mp4 / mkv；zip 自动抽取内部视频为多集片源；8MB 分片断点续传，适合 4K。</div>
 <label>选择文件</label><input type=file id=upfile multiple>
 <div id=upfiles></div>
 </div>
 <div id=mediaTab style="display:none">
-<div class=notice>从外挂媒体资源目录直接引用登记（不搬运文件）；zip 会抽取视频到片库目录。已入库的文件会标灰并可过滤。</div>
+<div class=notice>从外挂媒体资源目录直接引用登记到片源库（不搬运文件）；zip 会抽取视频到片源库。已入库的文件会标灰并可过滤。</div>
 <label>媒体资源目录</label>
 <div style="display:flex;gap:8px"><select id=mediaDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
 <label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mediaOnlyNew onchange="renderMediaList()"> 只看未入库</label>
@@ -285,8 +291,17 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=modal-foot>
 <button class=btn onclick="hideMask('uploadMask')">关闭</button>
 <button class="btn primary" id=upbtn onclick="startUpload()">开始上传</button>
-<button class="btn primary" id=mediaImportBtn style="display:none" onclick="importMedia()">登记所选 → 片库</button>
+<button class="btn primary" id=mediaImportBtn style="display:none" onclick="importMedia()">登记所选 → 片源库并关联</button>
 </div>
+</div></div>
+
+<div class=mask id=assocMask><div class=modal style="width:560px">
+<div class=modal-head><h3>🔗 关联片源 → <span id=assocLibName style="color:var(--primary)"></span></h3></div>
+<div class=modal-body>
+<div class=notice>从片源库勾选要与当前片库关联的源长影片。没有想要的片源？去 <a href="/sources.html">片源库</a> 上传。</div>
+<div id=assocList style="max-height:320px;overflow:auto"></div>
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('assocMask')">取消</button><button class="btn primary" onclick="saveAssoc()">保存关联</button></div>
 </div></div>
 
 <div class=mask id=libMask><div class=modal>
@@ -297,6 +312,8 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <button class="btn sm" id=aiDescBtn onclick="aiGen()">✨ AI 生成</button></label>
 <textarea id=m_desc rows=3 placeholder="简介、来源、备注等（可用 AI 生成后手动润色）"></textarea>
 <label>影片类型 *</label><select id=m_type><option value=movie>电影（单部片源）</option><option value=tv>电视剧（可多集）</option></select>
+<label>关联片源（从片源库选择）</label>
+<div id=libSrcList style="max-height:180px;overflow:auto;background:var(--bg-inner);border:1px solid var(--border-color);border-radius:8px;padding:8px"></div>
 </div>
 <div class=modal-foot><button class=btn onclick="hideMask('libMask')">取消</button><button class="btn primary" onclick="saveLib()">保存</button></div>
 </div></div>
@@ -305,12 +322,6 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 <div class=modal-head><h3>删除片库</h3></div>
 <div class=modal-body><p id=delLibMsg style="font-size:13px;color:var(--text-muted)"></p></div>
 <div class=modal-foot><button class=btn onclick="hideMask('delLibMask')">取消</button><button class="btn warn" onclick="doDelLib()">确认删除</button></div>
-</div></div>
-
-<div class=mask id=delSrcMask><div class=modal>
-<div class=modal-head><h3>删除源视频</h3></div>
-<div class=modal-body><p id=delSrcMsg style="font-size:13px;color:var(--text-muted)"></p></div>
-<div class=modal-foot><button class=btn onclick="hideMask('delSrcMask')">取消</button><button class="btn warn" onclick="doDelSrc()">确认删除</button></div>
 </div></div>
 
 <div class=mask id=cfgMask><div class=modal>
@@ -343,7 +354,7 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 
 <script src="/api.js"></script>
 <script>
-let LIBS=[],LIB=null,SRC=[],CHECKS={},SEGS=[],SEL=-1,DEL_LIB=null,DEL_SRC=null,EDIT_ID=null,POLL={},SEGCACHE={};
+let LIBS=[],LIB=null,SRC=[],CHECKS={},SEGS=[],SEL=-1,DEL_LIB=null,EDIT_ID=null,POLL={},SEGCACHE={},CLIPS=[],ASSOC=[];
 const $=id=>document.getElementById(id);
 const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const fmt=t=>{const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+(s<10?'0':'')+s};
@@ -385,7 +396,7 @@ function renderEmpty(){
 async function loadLibDetail(){
  if(!LIB)return;
  const j=await ssJson('/api/libraries/'+LIB.id);
- SRC=j.sources;CHECKS={};
+ SRC=j.sources;CLIPS=j.clips||[];ASSOC=j.assoc_ids||[];CHECKS={};
  for(const r of (j.checks||[])){
   if(typeof r.summary==='string'){try{r.summary=JSON.parse(r.summary)}catch(e){r.summary={}}}
   else if(!r.summary)r.summary={};
@@ -401,9 +412,8 @@ async function loadLibDetail(){
  }
  await ensureSegs(false);
  renderDetail();
- let acc=SEGS.filter(x=>x.accepted).length;
- $('statClips').textContent=SRC.reduce((a,x)=>{const c=SEGCACHE[x.id];return a+(c?c.filter(y=>y.accepted).length:0)},0);
- $('tabClip').textContent=acc;
+ $('statClips').textContent=CLIPS.length;
+ $('tabClip').textContent=SEGS.filter(x=>x.accepted).length;
 }
 function renderHero(){
  const l=LIB,c=pal(l.id);
@@ -493,7 +503,7 @@ function renderSources(){
   if(s.status==='scanning')acts+='<button class="btn sm warn" onclick="event.stopPropagation();stopScan('+i+')">■ 停止</button>';
   else acts+='<button class="btn sm green" onclick="event.stopPropagation();startScan('+i+')">▶ 分片</button>';
   if(s.status==='ready')acts+='<button class="btn sm primary" onclick="event.stopPropagation();goSegs('+i+')">🎬 分段</button>';
-  acts+='<button class="btn sm warn" onclick="event.stopPropagation();showDelSrc('+i+')">删除</button>';
+  acts+='<button class="btn sm warn" onclick="event.stopPropagation();unassocSel()">解除关联</button>';
   return '<div class="src-card '+(i===SEL?'active':'')+'" onclick="selectSrc('+i+')">'
    +'<div class=src-thumb>'+th+(dur?'<span class=dur>'+dur+'</span>':'')+'</div>'
    +'<div class=src-body><div class=src-name>'+esc(s.name)+'</div>'
@@ -512,9 +522,32 @@ async function selectSrc(i){
  SEL=i;SEGS=[];renderSources();renderDetail();
  await ensureSegs(false);
  renderDetail();
- let acc=SEGS.filter(x=>x.accepted).length;
- $('statClips').textContent=SRC.reduce((a,x)=>{const c=SEGCACHE[x.id];return a+(c?c.filter(y=>y.accepted).length:0)},0);
- $('tabClip').textContent=acc;
+ renderClips();
+ $('statClips').textContent=CLIPS.length;
+ $('tabClip').textContent=SEGS.filter(x=>x.accepted).length;
+}
+function renderClips(){
+ $('clipsDir').textContent=LIB?('data/libraries/lib_'+LIB.id):'';
+ const el=$('clipsBody');
+ if(!CLIPS.length){el.innerHTML='<div class=empty>在分段编辑中「⬇ 导出已采纳」后，短片文件落在本片库文件夹并列于此</div>';return}
+ const nameOf=sid=>{const s=SRC.find(x=>x.id===sid);return s?s.name:'(源已移除)'};
+ el.innerHTML='<div class=clip-list>'+CLIPS.map(c=>'<div class=clip-row>'
+  +'<div class=clip-idx>'+esc((c.tag||'').replace('Case',''))+'</div>'
+  +'<div style="min-width:0"><div class=clip-range>'+esc(nameOf(c.src_id))+'</div>'
+  +'<div style="font-size:10px;color:var(--text-muted)">'+fmt(c.start)+' → '+fmt(c.end)+'</div></div>'
+  +'<div class=mini-bar><i style="width:'+Math.min((c.dur||0)/40*100,100)+'%"></i></div>'
+  +'<div class=clip-dur>'+(c.dur||0).toFixed(1)+'s</div>'
+  +'<div class="pill mute">'+((c.size||0)/1e6).toFixed(1)+'MB</div>'
+  +'<button class="btn sm warn" onclick="delClip('+c.id+')">🗑 删除</button></div>').join('')+'</div>';
+}
+async function delClip(cid){
+ const c=CLIPS.find(x=>x.id===cid);if(!c)return;
+ if(!confirm('硬删除短片「'+c.tag+'」（'+(c.dur||0).toFixed(1)+'s）？\n文件将从片库文件夹物理删除，源视频不受影响。'))return;
+ try{
+  await ssJson('/api/clips/'+cid,{method:'DELETE'});
+  toast('短片已删除（文件已物理删除，源视频不受影响）');
+  CLIPS=CLIPS.filter(x=>x.id!==cid);renderClips();$('statClips').textContent=CLIPS.length;
+ }catch(e){toast('删除失败：'+e.message)}
 }
 function renderDetail(){
  if(SEL<0||!SRC[SEL]){
@@ -800,8 +833,19 @@ async function importMedia(){
  $('mediaImportBtn').disabled=false;
 }
 // ---------- lib modals ----------
-function showAdd(){EDIT_ID=null;$('libMTitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';$('libMask').classList.add('show')}
-function showEdit(){if(!LIB)return;EDIT_ID=LIB.id;$('libMTitle').textContent='编辑片库';$('m_name').value=LIB.name;$('m_desc').value=LIB.desc||'';$('m_type').value=LIB.type;$('libMask').classList.add('show')}
+async function showAdd(){EDIT_ID=null;$('libMTitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';ASSOC=[];$('libMask').classList.add('show');renderLibSrcChecks()}
+async function showEdit(){if(!LIB)return;EDIT_ID=LIB.id;$('libMTitle').textContent='编辑片库';$('m_name').value=LIB.name;$('m_desc').value=LIB.desc||'';$('m_type').value=LIB.type;$('libMask').classList.add('show');renderLibSrcChecks()}
+async function renderLibSrcChecks(){
+ const j=await ssJson('/api/sources/all');ALLSRC=j.items;
+ $('libSrcList').innerHTML=ALLSRC.length?ALLSRC.map(s=>{
+  const cur=EDIT_ID?ASSOC:[];
+  const inLib=cur.includes(s.id);
+  return '<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:4px 0;'+(s.exists?'':'opacity:.55')+'">'
+   +'<input type=checkbox class=libSrcChk data-id="'+s.id+'" '+(inLib?'checked':'')+'>'
+   +'<span style="color:var(--text-bright);font-size:12.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(s.name)+'</span>'
+   +'<span style="font-size:10.5px;color:var(--text-muted)">'+(s.exists?'':'⚠ 缺失')+'</span></label>';
+ }).join(''):'<div style="color:var(--text-subtle);font-size:12px">片源库为空，请先到「🎬 片源库」上传源影片</div>';
+}
 function aiFillDesc(){if(!LIB){toast('请先创建片库');return}showEdit();aiGen()}
 async function aiGen(){
  const lid=EDIT_ID||(LIB&&LIB.id);
@@ -816,7 +860,8 @@ async function aiGen(){
  btn.disabled=false;btn.textContent='✨ AI 生成';
 }
 async function saveLib(){
- const body={name:$('m_name').value,desc:$('m_desc').value,type:$('m_type').value};
+ const body={name:$('m_name').value,desc:$('m_desc').value,type:$('m_type').value,
+  source_ids:[...document.querySelectorAll('.libSrcChk:checked')].map(x=>+x.dataset.id)};
  try{
   if(EDIT_ID){await ssJson('/api/libraries/'+EDIT_ID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});toast('片库已更新')}
   else{const r=await ssJson('/api/libraries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});LIB=LIBS.find(x=>x.id===r.id)||{id:r.id};toast('片库已创建')}
@@ -830,11 +875,40 @@ async function doDelLib(){
  hideMask('delLibMask');LIB=null;SEL=-1;
  toast('片库已删除');await loadLibs();
 }
-function showDelSrc(i){DEL_SRC=i;$('delSrcMsg').textContent='确定从片库删除源视频「'+SRC[i].name+'」？将删除登记与分段数据，不删除磁盘文件。';$('delSrcMask').classList.add('show')}
-async function doDelSrc(){
- if(DEL_SRC==null)return;
- await ssJson('/api/sources/'+SRC[DEL_SRC].id,{method:'DELETE'});
- hideMask('delSrcMask');toast('源视频已删除');SEL=-1;await loadLibs();
+async function unassocSel(){
+ if(SEL<0||!LIB)return;
+ const s=SRC[SEL];
+ if(!confirm('解除源视频「'+s.name+'」与本片库的关联？\n片源库登记与视频文件保留，不影响其他片库。'))return;
+ const ids=ASSOC.filter(x=>x!==s.id);
+ await ssJson('/api/libraries/'+LIB.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_ids:ids})});
+ toast('已解除关联');SEL=-1;await loadLibDetail();renderLibList();
+}
+// ---------- 关联片源 ----------
+async function showAssoc(){
+ if(!LIB){toast('请先选择片库');return}
+ $('assocLibName').textContent=LIB.name;
+ $('assocMask').classList.add('show');
+ $('assocList').innerHTML='<div class=empty>加载中…</div>';
+ const j=await ssJson('/api/sources/all');ALLSRC=j.items;
+ const gb=s=>s==null?'—':(s>1e9?(s/1e9).toFixed(2)+' GB':(s/1e6).toFixed(0)+' MB');
+ $('assocList').innerHTML=ALLSRC.length?ALLSRC.map(s=>{
+  const inLib=ASSOC.includes(s.id);
+  const inOther=!inLib&&s.libs&&s.libs.length;
+  return '<div style="display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:7px;border:1px solid var(--border-color);margin-bottom:6px;background:var(--bg-inner)'+(s.exists?'':';opacity:.55')+'">'
+   +'<input type=checkbox class=assocChk data-id="'+s.id+'" '+(inLib?'checked':'')+'>'
+   +'<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:var(--text-bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(s.name)+'</div>'
+   +'<div style="font-size:10.5px;color:var(--text-muted)">'+(s.exists?'':'⚠ 文件缺失 · ')+gb(s.size)+' · '+(s.libs&&s.libs.length?s.libs.map(l=>esc(l.name)).join('、'):'未关联')+'</div></div>'
+   +(inLib?'<span class="pill purple">本片库</span>':(inOther?'<span class="pill mute">其他片库</span>':'<span class="pill purple">未关联</span>'))+'</div>';
+ }).join(''):'<div class=empty>片源库为空，去 <a href="/sources.html">片源库</a> 上传</div>';
+}
+async function saveAssoc(){
+ if(!LIB)return;
+ const ids=[...document.querySelectorAll('.assocChk:checked')].map(x=>+x.dataset.id);
+ try{
+  await ssJson('/api/libraries/'+LIB.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_ids:ids})});
+  hideMask('assocMask');toast('关联已保存（'+ids.length+' 个片源）');
+  SEL=-1;await loadLibs();
+ }catch(e){toast('保存失败：'+e.message)}
 }
 // ---------- cfg / audit ----------
 async function showCfg(){

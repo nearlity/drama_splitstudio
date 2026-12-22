@@ -35,14 +35,21 @@ try:
         state(running=False, finished=True, error='no accepted segments')
         sys.exit(0)
     cfg = json.load(open(os.path.join(ROOT, '..', 'config.json'), encoding='utf-8-sig'))
-    outdir = cfg.get('out_dir')
+    # 分片产物物理隔离：落到所属片库的文件夹；未关联片库则回退 out_dir
+    libs = db.list_source_libs(sid)
+    lid = libs[0]['id'] if libs else None
+    if lid:
+        outdir = os.path.join(DATA, 'libraries', 'lib_%d' % lid)
+    else:
+        outdir = cfg.get('out_dir')
     os.makedirs(outdir, exist_ok=True)
     exe = find_ffmpeg()
     results = []
-    state(running=True, finished=False, stopped=False, done=0, total=len(segs), overall=0.0, msg='开始导出')
-    print('cut start sid=%d segs=%d outdir=%s' % (sid, len(segs), outdir), flush=True)
+    state(running=True, finished=False, stopped=False, done=0, total=len(segs), overall=0.0,
+          msg='开始导出', lib_id=lid, outdir=outdir)
+    print('cut start sid=%d segs=%d outdir=%s lib=%s' % (sid, len(segs), outdir, lid), flush=True)
     for i, sg in enumerate(segs):
-        tag = 'Case%06d' % (cfg.get('start_index', 200001) + i)
+        tag = 'Case%07d' % (db.max_clip_index() + 1)
         fp = os.path.join(outdir, tag + '.mp4')
         state(cur=tag, msg='切片 %s（%.1fs–%.1fs）' % (tag, sg['start'], sg['end']),
               done=i, overall=round(i / len(segs) * 100, 1))
@@ -51,6 +58,11 @@ try:
                             '-preset', 'medium', '-c:a', 'aac', fp],
                            capture_output=True, text=True, encoding='utf-8', errors='ignore')
         results.append({'case': tag, 'file': fp, 'rc': r.returncode})
+        if r.returncode == 0 and lid:
+            try:
+                db.add_clip(lid, sid, fp, tag, sg['start'], sg['end'], sg['dur'], os.path.getsize(fp))
+            except Exception as ce:
+                print('add_clip failed: %s' % ce, flush=True)
         print('CMD rc=%d %s' % (r.returncode, tag), flush=True)
         state(done=i + 1, overall=round((i + 1) / len(segs) * 100, 1))
     ok = sum(1 for x in results if x['rc'] == 0)
