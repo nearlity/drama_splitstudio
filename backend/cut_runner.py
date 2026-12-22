@@ -1,0 +1,63 @@
+# 后台切片执行器：python cut_runner.py <sid>
+# 进度写 data/src_<sid>/cut.json，被 /api/cut/stop 用 taskkill /T 终止后不会留下孤儿 ffmpeg
+import json, os, sys, subprocess, datetime
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
+import db
+from pipeline_lib import find_ffmpeg
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, '..', 'data')
+sid = int(sys.argv[1])
+sdir = os.path.join(DATA, 'src_%d' % sid)
+cj = os.path.join(sdir, 'cut.json')
+
+
+def state(**kw):
+    st = {}
+    if os.path.exists(cj):
+        try:
+            st = json.load(open(cj, encoding='utf-8'))
+        except Exception:
+            st = {}
+    st.update(kw)
+    st['ts'] = datetime.datetime.now().isoformat(timespec='seconds')
+    json.dump(st, open(cj, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
+try:
+    s = db.get_source(sid)
+    if not s:
+        state(running=False, finished=True, error='source not found')
+        sys.exit(0)
+    segs = [x for x in db.get_segments(sid) if x['accepted']]
+    if not segs:
+        state(running=False, finished=True, error='no accepted segments')
+        sys.exit(0)
+    cfg = json.load(open(os.path.join(ROOT, '..', 'config.json'), encoding='utf-8-sig'))
+    outdir = cfg.get('out_dir')
+    os.makedirs(outdir, exist_ok=True)
+    exe = find_ffmpeg()
+    results = []
+    state(running=True, finished=False, stopped=False, done=0, total=len(segs), overall=0.0, msg='开始导出')
+    print('cut start sid=%d segs=%d outdir=%s' % (sid, len(segs), outdir), flush=True)
+    for i, sg in enumerate(segs):
+        tag = 'Case%06d' % (cfg.get('start_index', 200001) + i)
+        fp = os.path.join(outdir, tag + '.mp4')
+        state(cur=tag, msg='切片 %s（%.1fs–%.1fs）' % (tag, sg['start'], sg['end']),
+              done=i, overall=round(i / len(segs) * 100, 1))
+        r = subprocess.run([exe, '-y', '-nostdin', '-ss', '%.3f' % sg['start'], '-i', s['path'],
+                            '-t', '%.3f' % sg['dur'], '-c:v', 'libx264', '-crf', '18',
+                            '-preset', 'medium', '-c:a', 'aac', fp],
+                           capture_output=True, text=True, encoding='utf-8', errors='ignore')
+        results.append({'case': tag, 'file': fp, 'rc': r.returncode})
+        print('CMD rc=%d %s' % (r.returncode, tag), flush=True)
+        state(done=i + 1, overall=round((i + 1) / len(segs) * 100, 1))
+    ok = sum(1 for x in results if x['rc'] == 0)
+    state(running=False, finished=True, stopped=False, msg='完成：%d/%d 条成功' % (ok, len(segs)),
+          results=results, outdir=outdir)
+    print('cut done ok=%d/%d' % (ok, len(segs)), flush=True)
+except Exception as e:
+    import traceback
+    traceback.print_exc()
+    state(running=False, finished=True, error=str(e)[:300])

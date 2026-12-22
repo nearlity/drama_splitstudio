@@ -1,0 +1,477 @@
+import json, os, sys, re, subprocess, threading, base64, tempfile, datetime, math, uuid, zipfile, shutil
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
+import db
+import auth
+from pipeline_lib import probe, find_ffmpeg
+from libcheck import check_dir
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+app = FastAPI(title='SplitStudio')
+ROOT=os.path.dirname(os.path.abspath(__file__))
+CFGF=os.path.join(ROOT,'..','config.json')
+DATA=os.path.join(ROOT,'..','data')
+PY=sys.executable
+PROCS={}
+CHECKS={}
+CUTS={}
+UPROOT=os.path.join(DATA,'uploads')
+UPID_RE=re.compile(r'^[0-9a-f]{32}$')
+UP_EXTS=('.zip','.mp4','.mkv')
+VID_EXTS=('.mp4','.mkv','.avi','.mov','.ts','.flv','.wmv')
+
+# ---------- 鉴权中间件：全部 /api 仅管理员可用（/api/auth 放行） ----------
+AUDIT_SKIP={'/api/upload/chunk','/api/upload/init','/api/upload/status'}
+@app.middleware('http')
+async def auth_guard(request, call_next):
+    p=request.url.path
+    if p.startswith('/api/') and not p.startswith('/api/auth/'):
+        u=auth.authenticate(request)
+        if not u:
+            return JSONResponse({'error':'未登录或登录已过期'},status_code=401)
+        if u.get('role')!='admin':
+            return JSONResponse({'error':'仅管理员可使用本系统'},status_code=403)
+        request.state.user=u
+        if request.method in ('POST','PUT','DELETE') and p not in AUDIT_SKIP:
+            db.audit(u['username'],'%s %s'%(request.method,p),str(request.url.query or ''))
+    return await call_next(request)
+
+# ---------- 登录/会话 ----------
+@app.post('/api/auth/login')
+async def api_login(req: Request):
+    b=await req.json()
+    un=(b.get('username') or '').strip(); pw=b.get('password') or ''
+    if not un or not pw: return JSONResponse({'error':'请输入用户名和密码'},status_code=400)
+    info,err=auth.center_login(un,pw)
+    if err: return JSONResponse({'error':err},status_code=401)
+    if info['role']!='admin':
+        return JSONResponse({'error':'仅管理员可登录本系统（当前角色：%s）'%info['role']},status_code=403)
+    u=db.upsert_user(info['username'],info['display_name'],info['role'],info['org_code'])
+    tok=auth.issue_token(u)
+    db.audit(u['username'],'login','委托用户中心登录')
+    resp=JSONResponse({'token':tok,'user':auth.public_user(u)})
+    resp.set_cookie('ss_token',tok,max_age=43200,httponly=False,samesite='lax')
+    return resp
+@app.get('/api/auth/me')
+def api_me(req: Request):
+    u=auth.authenticate(req)
+    if not u: return JSONResponse({'error':'未登录'},status_code=401)
+    return {'user':auth.public_user(u)}
+@app.post('/api/auth/logout')
+def api_logout():
+    resp=JSONResponse({'ok':True})
+    resp.delete_cookie('ss_token')
+    return resp
+@app.get('/api/audit')
+def api_audit(limit: int = 300):
+    return {'items':db.list_audit(min(limit,2000))}
+
+
+def kill_tree(proc):
+    # Windows 下 terminate() 只杀父进程，ffmpeg 等子进程会成孤儿继续占内存/显存；用 taskkill /T 杀整棵树
+    if proc is None:
+        return
+    try:
+        if proc.poll() is None:
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(proc.pid)], capture_output=True)
+    except Exception:
+        pass
+
+db.recover_stale()
+def cfg():
+    return json.load(open(CFGF,encoding='utf-8-sig'))
+def save_cfg(c):
+    json.dump(c,open(CFGF,'w',encoding='utf-8'),ensure_ascii=False,indent=1)
+@app.get('/api/config')
+def api_cfg_get():
+    c=cfg(); k=c.get('ai',{})
+    k['api_key']='***' if k.get('api_key') else ''
+    return {'lib_dir':c.get('lib_dir'),'out_dir':c.get('out_dir'),'ai':k,'has_key':bool(c.get('ai',{}).get('api_key'))}
+@app.post('/api/config')
+async def api_cfg_set(req: Request):
+    b=await req.json(); c=cfg()
+    for k in ('lib_dir','out_dir'):
+        if b.get(k): c[k]=b[k]
+    ai=b.get('ai',{})
+    if not c.get('ai'): c['ai']={}
+    for k in ('api_base','model'):
+        if ai.get(k): c['ai'][k]=ai[k]
+    if ai.get('api_key') and ai['api_key']!='***': c['ai']['api_key']=ai['api_key']
+    save_cfg(c)
+    return {'saved':True}
+@app.get('/api/library')
+def api_library():
+    lib=cfg()['lib_dir']
+    exts=('.mkv','.mp4','.avi','.mov','.ts','.flv','.wmv')
+    items=[]
+    if os.path.isdir(lib):
+        for f in sorted(os.listdir(lib)):
+            if f.lower().endswith(exts):
+                items.append({'path':os.path.join(lib,f),'name':f})
+    return {'items':items,'sources':db.list_sources(),'checks':db.list_checks()}
+@app.get('/api/probe')
+def api_probe(path: str):
+    exe=find_ffmpeg(); info=probe(path,exe)
+    return {'fps':info['fps'],'dur':round(info['dur'],1),'w':info['w'],'h':info['h'],'audio':info['audio']}
+@app.get('/api/thumb')
+def api_thumb(path: str):
+    exe=find_ffmpeg()
+    fp=os.path.join(tempfile.gettempdir(),'thumb.jpg')
+    subprocess.run([exe,'-y','-ss','60','-i',path,'-frames:v','1','-vf','scale=320:-2',fp],capture_output=True)
+    if not os.path.exists(fp):
+        subprocess.run([exe,'-y','-i',path,'-frames:v','1','-vf','scale=320:-2',fp],capture_output=True)
+    if os.path.exists(fp): return FileResponse(fp,media_type='image/jpeg')
+    return JSONResponse({'error':'no thumb'},status_code=404)
+import urllib.request
+def b64frame(path,frac):
+    exe=find_ffmpeg(); r=probe(path,exe)
+    t=max(1.0,r['dur']*frac)
+    fp=os.path.join(tempfile.gettempdir(),'idf_%d.jpg'%int(frac*1000))
+    subprocess.run([exe,'-y','-ss','%.2f'%t,'-i',path,'-frames:v','1','-vf','scale=640:-2',fp],capture_output=True)
+    if not os.path.exists(fp): return None
+    b=base64.b64encode(open(fp,'rb').read()).decode(); os.remove(fp)
+    return 'data:image/jpeg;base64,'+b
+@app.post('/api/identify')
+async def api_identify(req: Request):
+    b=await req.json(); path=b['path']
+    ai=cfg().get('ai',{})
+    if not ai.get('api_key') or not ai.get('api_base') or not ai.get('model'):
+        return JSONResponse({'error':'AI 未配置：请先在设置里填 api_base / api_key / model'},status_code=400)
+    imgs=[b64frame(path,f) for f in (0.05,0.25,0.5)]
+    imgs=[x for x in imgs if x]
+    if not imgs: return JSONResponse({'error':'无法抽帧'},status_code=400)
+    content=[{'type':'text','text':'识别这是哪部电影/剧集。返回 JSON：{"title":"片名(中文或原文)","year":"年份(未知填未知)","confidence":"high/mid/low","note":"一句话画面描述"}。只返回 JSON。'}]
+    for u in imgs: content.append({'type':'image_url','image_url':{'url':u}})
+    body=json.dumps({'model':ai['model'],'messages':[{'role':'user','content':content}]}).encode()
+    req2=urllib.request.Request(ai['api_base'].rstrip('/')+'/chat/completions',data=body,headers={'Content-Type':'application/json','Authorization':'Bearer '+ai['api_key']})
+    try:
+        with urllib.request.urlopen(req2,timeout=120) as resp:
+            d=json.loads(resp.read().decode())
+        txt=d['choices'][0]['message']['content']
+        m=re.search(r'\{.*\}',txt,re.S)
+        return {'info':json.loads(m.group(0)) if m else {'title':'解析失败','note':txt[:200]}}
+    except Exception as e:
+        return JSONResponse({'error':str(e)[:300]},status_code=500)
+import re as _re
+@app.post('/api/analyze')
+async def api_analyze(req: Request):
+    b=await req.json(); video=b['path']
+    if not os.path.exists(video): return JSONResponse({'error':'not found'},status_code=404)
+    exe=find_ffmpeg(); info=probe(video,exe)
+    sid=db.add_source(video,os.path.basename(video),info['fps'],info['dur'],info['w'],info['h'],json.dumps(info['audio']))
+    outdir=os.path.join(DATA,'src_'+str(sid)); os.makedirs(outdir,exist_ok=True)
+    db.set_source(sid,status='scanning',progress='启动...')
+    proc=subprocess.Popen([PY,os.path.join(ROOT,'runner.py'),str(sid),video,outdir],stdout=open(os.path.join(outdir,'runner.log'),'w',encoding='utf-8'),stderr=subprocess.STDOUT)
+    PROCS[sid]=proc
+    return {'started':True,'src_id':sid}
+@app.post('/api/stop')
+async def api_stop(req: Request):
+    b=await req.json(); sid=b['src_id']
+    proc=PROCS.pop(sid,None)
+    kill_tree(proc)
+    s=db.get_source(sid)
+    if s and s.get('proxy_path') and os.path.exists(s['proxy_path']):
+        # 停止时代理可能是残缺文件，删掉防止下次被"复用"
+        try: os.remove(s['proxy_path'])
+        except OSError: pass
+    db.set_source(sid,status='stopped',progress='用户停止')
+    return {'stopped':True}
+@app.get('/api/status/{sid}')
+def api_status(sid: int):
+    p=PROCS.get(sid)
+    if p is not None and p.poll() is not None:
+        PROCS.pop(sid,None)
+    s=db.get_source(sid)
+    outdir=os.path.join(DATA,'src_'+str(sid)); log=''
+    lp=os.path.join(outdir,'scan.log')
+    if os.path.exists(lp):
+        lines=open(lp,encoding='utf-8',errors='ignore').read().strip().split('\n')
+        log=lines[-1] if lines else ''
+    return {'source':s,'log_tail':log,'running':bool(p and p.poll() is None)}
+@app.get('/api/playfile/{sid}')
+def api_playfile(sid: int):
+    s=db.get_source(sid)
+    if not s: return JSONResponse({'error':'not found'},status_code=404)
+    pp=s.get('proxy_path')
+    if pp and os.path.exists(pp):
+        return FileResponse(pp,media_type='video/mp4')
+    return FileResponse(s['path'],media_type='video/x-matroska' if s['path'].endswith('.mkv') else 'video/mp4')
+
+@app.get('/api/segments/{sid}')
+def api_segments(sid: int):
+    return {'segments':db.get_segments(sid),'source':db.get_source(sid)}
+@app.put('/api/segment/{segid}')
+async def api_update(segid: int, req: Request):
+    b=await req.json(); db.update_segment(segid,b['start'],b['end']); return {'updated':True}
+@app.post('/api/segment/{segid}/accept')
+async def api_accept(segid: int, req: Request):
+    b=await req.json(); db.set_accepted(segid,b['accepted']); return {'saved':True}
+@app.get('/api/vfile')
+def api_vfile(path: str):
+    if not os.path.exists(path): return JSONResponse({'error':'not found'},status_code=404)
+    return FileResponse(path,media_type='video/x-matroska' if path.endswith('.mkv') else 'video/mp4')
+
+@app.get('/api/video/{sid}')
+def api_video(sid: int):
+    s=db.get_source(sid)
+    if not s: return JSONResponse({'error':'not found'},status_code=404)
+    return FileResponse(s['path'],media_type='video/x-matroska' if s['path'].endswith('.mkv') else 'video/mp4')
+@app.post('/api/cut/stop')
+async def api_cut_stop(req: Request):
+    b=await req.json(); sid=b.get('sid')
+    p=CUTS.pop(sid,None)
+    kill_tree(p)
+    cfp=os.path.join(DATA,'src_%d'%sid,'cut.json')
+    st={}
+    if os.path.exists(cfp):
+        try: st=json.load(open(cfp,encoding='utf-8'))
+        except Exception: st={}
+    st['running']=False; st['finished']=True; st['stopped']=True
+    st['msg']='用户停止'; st['ts']=datetime.datetime.now().isoformat(timespec='seconds')
+    json.dump(st,open(cfp,'w',encoding='utf-8'),ensure_ascii=False)
+    return {'stopped':True}
+
+@app.post('/api/cut/{sid}')
+def api_cut(sid: int):
+    s=db.get_source(sid)
+    if not s: return JSONResponse({'error':'not found'},status_code=404)
+    segs=[x for x in db.get_segments(sid) if x['accepted']]
+    if not segs: return JSONResponse({'error':'no accepted segments'},status_code=400)
+    old=CUTS.get(sid)
+    if old is not None and old.poll() is not None:
+        CUTS.pop(sid,None)
+    if CUTS.get(sid) is not None: return {'running':True}
+    outdir=cfg()['out_dir']; os.makedirs(outdir,exist_ok=True)
+    sdir=os.path.join(DATA,'src_%d'%sid); os.makedirs(sdir,exist_ok=True)
+    env=dict(os.environ); env['PYTHONIOENCODING']='utf-8'
+    p=subprocess.Popen([PY,os.path.join(ROOT,'cut_runner.py'),str(sid)],stdout=open(os.path.join(sdir,'cut.log'),'w',encoding='utf-8'),stderr=subprocess.STDOUT,env=env)
+    CUTS[sid]=p
+    return {'started':True,'total':len(segs),'outdir':outdir}
+@app.get('/api/cut/status/{sid}')
+def api_cut_status(sid: int):
+    p=CUTS.get(sid)
+    if p is not None and p.poll() is not None:
+        CUTS.pop(sid,None)
+        p=None
+    running=bool(p and p.poll() is None)
+    st=None
+    cfp=os.path.join(DATA,'src_%d'%sid,'cut.json')
+    if os.path.exists(cfp):
+        try: st=json.load(open(cfp,encoding='utf-8'))
+        except Exception: st=None
+    return {'running':running,'state':st}
+@app.post('/api/export/{sid}')
+def api_export(sid: int):
+    import zipfile
+    segs=[x for x in db.get_segments(sid) if x['accepted']]
+    outdir=cfg()['out_dir']
+    zfp=os.path.join(outdir,'export_src%d.zip'%sid)
+    with zipfile.ZipFile(zfp,'w',zipfile.ZIP_STORED) as z:
+        for i,sg in enumerate(segs):
+            tag='Case%06d'%(cfg().get('start_index',200001)+i)
+            fp=os.path.join(outdir,tag+'.mp4')
+            if os.path.exists(fp): z.write(fp,tag+'.mp4')
+    return FileResponse(zfp,media_type='application/zip',filename='split_export_src%d.zip'%sid)
+@app.post('/api/libcheck')
+async def api_libcheck_start(req: Request):
+    b=await req.json(); path=b.get('path','')
+    if not os.path.exists(path): return JSONResponse({'error':'file not found'},status_code=404)
+    old=CHECKS.get(path)
+    if old is not None and old.poll() is not None:
+        CHECKS.pop(path,None)
+    old=CHECKS.get(path)
+    if old is not None: return {'running':True}
+    ckd=check_dir(path); os.makedirs(ckd,exist_ok=True)
+    db.set_check(path,os.path.basename(path),'running',ckd,'{}')
+    env=dict(os.environ); env['PYTHONIOENCODING']='utf-8'
+    p=subprocess.Popen([PY,os.path.join(ROOT,'libcheck.py'),path],stdout=open(os.path.join(ckd,'check.log'),'w',encoding='utf-8'),stderr=subprocess.STDOUT,env=env)
+    CHECKS[path]=p
+    return {'started':True}
+@app.get('/api/libcheck/status')
+def api_libcheck_status(path: str):
+    ckd=check_dir(path); prog=''
+    p=CHECKS.get(path)
+    if p is not None and p.poll() is not None:
+        CHECKS.pop(path,None)
+    pp=os.path.join(ckd,'progress.txt')
+    if os.path.exists(pp):
+        lines=[x for x in open(pp,encoding='utf-8',errors='ignore').read().strip().split('\n') if x.strip()]
+        prog=lines[-1] if lines else ''
+    row=db.get_check(path)
+    rep=None
+    rp=os.path.join(ckd,'report.json')
+    if os.path.exists(rp):
+        try: rep=json.load(open(rp,encoding='utf-8'))
+        except Exception: rep=None
+    pstate=None
+    pjf=os.path.join(ckd,'progress.json')
+    if os.path.exists(pjf):
+        try: pstate=json.load(open(pjf,encoding='utf-8'))
+        except Exception: pstate=None
+    running=bool(path in CHECKS and CHECKS[path].poll() is None)
+    return {'running':running,'progress':prog,'pstate':pstate,'verdict':(row or {}).get('verdict'),'report':rep}
+@app.get('/api/libcheck/report')
+def api_libcheck_report(path: str):
+    rp=os.path.join(check_dir(path),'report.json')
+    if not os.path.exists(rp): return JSONResponse({'error':'no report'},status_code=404)
+    return FileResponse(rp,media_type='application/json',filename='libcheck_report.json')
+@app.get('/api/libcheck/frame')
+def api_libcheck_frame(path: str, f: str):
+    ckd=os.path.normpath(check_dir(path)); fp=os.path.normpath(os.path.join(ckd,f))
+    if not fp.startswith(ckd+os.sep) or not os.path.exists(fp): return JSONResponse({'error':'no frame'},status_code=404)
+    return FileResponse(fp,media_type='image/jpeg')
+@app.post('/api/libcheck/stop')
+async def api_libcheck_stop(req: Request):
+    b=await req.json(); path=b.get('path','')
+    p=CHECKS.pop(path,None)
+    kill_tree(p)
+    db.set_check(path,os.path.basename(path),'stopped',check_dir(path),'{"error":"用户停止"}')
+    return {'stopped':True}
+
+# ---------- 片库管理 ----------
+@app.get('/api/libraries')
+def api_libraries():
+    libs=db.list_libraries()
+    for l in libs:
+        l['cover']=db.first_source_path(l['id'])
+    return {'items':libs}
+@app.post('/api/libraries')
+async def api_lib_add(req: Request):
+    b=await req.json()
+    name=(b.get('name') or '').strip()
+    if not name: return JSONResponse({'error':'片库名不能为空'},status_code=400)
+    typ=b.get('type') or 'movie'
+    if typ not in ('movie','tv'): return JSONResponse({'error':'影片类型无效'},status_code=400)
+    lid=db.add_library(name,(b.get('desc') or '').strip(),typ,req.state.user['username'])
+    return {'id':lid}
+@app.put('/api/libraries/{lid}')
+async def api_lib_edit(lid: int, req: Request):
+    if not db.get_library(lid): return JSONResponse({'error':'not found'},status_code=404)
+    b=await req.json(); kw={}
+    if b.get('name'): kw['name']=b['name'].strip()
+    if 'desc' in b: kw['desc']=(b.get('desc') or '').strip()
+    if b.get('type') in ('movie','tv'): kw['type']=b['type']
+    db.update_library(lid,**kw)
+    return {'updated':True}
+@app.delete('/api/libraries/{lid}')
+def api_lib_del(lid: int):
+    if not db.get_library(lid): return JSONResponse({'error':'not found'},status_code=404)
+    db.del_library(lid)
+    return {'deleted':True}
+@app.get('/api/libraries/{lid}')
+def api_lib_detail(lid: int):
+    l=db.get_library(lid)
+    if not l: return JSONResponse({'error':'not found'},status_code=404)
+    return {'library':l,'sources':db.list_library_sources(lid),'checks':db.list_checks()}
+@app.post('/api/libraries/{lid}/import')
+def api_lib_import(lid: int):
+    # 把片库目录里尚未入库的视频文件登记到该片库
+    l=db.get_library(lid)
+    if not l: return JSONResponse({'error':'not found'},status_code=404)
+    lib=cfg()['lib_dir']; added=[]
+    if os.path.isdir(lib):
+        known={s['path'] for s in db.list_sources()}
+        for f in sorted(os.listdir(lib)):
+            fp=os.path.join(lib,f)
+            if f.lower().endswith(VID_EXTS) and fp not in known:
+                db.add_source(fp,f,None,None,None,None,'[]',lib_id=lid)
+                added.append(f)
+    return {'added':added}
+
+# ---------- 分片断点续传上传（支持 4K 大文件，zip/mp4/mkv） ----------
+def _updir(uid):
+    if not UPID_RE.match(uid or ''): return None
+    d=os.path.join(UPROOT,uid)
+    return d if os.path.isdir(d) else None
+def _unique_dest(directory,filename):
+    fp=os.path.join(directory,filename)
+    if not os.path.exists(fp): return fp
+    stem,ext=os.path.splitext(filename); i=1
+    while True:
+        fp=os.path.join(directory,'%s(%d)%s'%(stem,i,ext))
+        if not os.path.exists(fp): return fp
+        i+=1
+def _register_video(fp,lib_id):
+    info={'fps':None,'dur':None,'w':None,'h':None,'audio':[]}
+    try:
+        exe=find_ffmpeg(); info=probe(fp,exe)
+    except Exception:
+        pass  # 残缺/无法解析的文件也先登记，分辨率时长留空
+    return db.add_source(fp,os.path.basename(fp),info.get('fps'),info.get('dur'),info.get('w'),info.get('h'),json.dumps(info.get('audio') or []),lib_id=lib_id)
+@app.post('/api/upload/init')
+async def api_up_init(req: Request):
+    b=await req.json()
+    lid=int(b.get('lib_id') or 0)
+    if not db.get_library(lid): return JSONResponse({'error':'片库不存在'},status_code=404)
+    fn=os.path.basename(b.get('filename') or '')
+    ext=os.path.splitext(fn)[1].lower()
+    if ext not in UP_EXTS: return JSONResponse({'error':'仅支持 zip / mp4 / mkv'},status_code=400)
+    size=int(b.get('size') or 0); chunk=int(b.get('chunk_size') or 8*1024*1024)
+    if size<=0: return JSONResponse({'error':'文件大小无效'},status_code=400)
+    uid=uuid.uuid4().hex
+    d=os.path.join(UPROOT,uid); os.makedirs(d,exist_ok=True)
+    json.dump({'lib_id':lid,'filename':fn,'size':size,'chunk_size':chunk},open(os.path.join(d,'meta.json'),'w',encoding='utf-8'))
+    return {'upload_id':uid,'received':[],'chunks':math.ceil(size/chunk)}
+@app.get('/api/upload/status')
+def api_up_status(upload_id: str):
+    d=_updir(upload_id)
+    if not d: return JSONResponse({'error':'upload not found'},status_code=404)
+    got=sorted(int(f.split('_')[1]) for f in os.listdir(d) if f.startswith('chunk_'))
+    return {'received':got}
+@app.post('/api/upload/chunk')
+async def api_up_chunk(upload_id: str, index: int, req: Request):
+    d=_updir(upload_id)
+    if not d: return JSONResponse({'error':'upload not found'},status_code=404)
+    body=await req.body()
+    with open(os.path.join(d,'chunk_%d'%index),'wb') as f: f.write(body)
+    return {'ok':True,'bytes':len(body)}
+@app.post('/api/upload/complete')
+async def api_up_complete(req: Request):
+    b=await req.json()
+    d=_updir(b.get('upload_id') or '')
+    if not d: return JSONResponse({'error':'upload not found'},status_code=404)
+    meta=json.load(open(os.path.join(d,'meta.json'),encoding='utf-8'))
+    size=meta['size']; cs=meta['chunk_size']; total=math.ceil(size/cs)
+    got={int(f.split('_')[1]) for f in os.listdir(d) if f.startswith('chunk_')}
+    missing=[i for i in range(total) if i not in got]
+    if missing: return JSONResponse({'error':'分片缺失','missing':missing[:50]},status_code=400)
+    lib=cfg()['lib_dir']; os.makedirs(lib,exist_ok=True)
+    dest=_unique_dest(lib,meta['filename'])
+    with open(dest,'wb') as out:
+        for i in range(total):
+            with open(os.path.join(d,'chunk_%d'%i),'rb') as f: shutil.copyfileobj(f,out,1024*1024)
+    lid=meta['lib_id']; ext=os.path.splitext(dest)[1].lower()
+    src_ids=[]
+    if ext=='.zip':
+        # zip 片源：抽取内部视频文件作为多集片源
+        with zipfile.ZipFile(dest) as z:
+            for zi in z.infolist():
+                if zi.is_dir(): continue
+                bn=os.path.basename(zi.filename)
+                if not bn or bn.startswith('.') or not bn.lower().endswith(VID_EXTS): continue
+                # zip 内中文文件名按 cp437 误标时恢复 utf-8/gbk
+                try: bn.encode('cp437')
+                except Exception: pass
+                else:
+                    for enc in ('utf-8','gbk'):
+                        try: bn=zi.filename.encode('cp437').decode(enc); break
+                        except Exception: continue
+                bn=os.path.basename(bn)
+                fp=_unique_dest(lib,bn)
+                with z.open(zi) as src, open(fp,'wb') as out: shutil.copyfileobj(src,out,1024*1024)
+                src_ids.append(_register_video(fp,lid))
+        try: os.remove(dest)
+        except OSError: pass
+    else:
+        src_ids.append(_register_video(dest,lid))
+    shutil.rmtree(d,ignore_errors=True)
+    db.audit(req.state.user['username'],'upload',os.path.basename(dest)+' -> lib%d'%lid)
+    return {'files':len(src_ids),'src_ids':src_ids}
+@app.delete('/api/sources/{sid}')
+def api_source_del(sid: int):
+    p=db.delete_source(sid)
+    if not p: return JSONResponse({'error':'not found'},status_code=404)
+    return {'deleted':True,'path':p}
+
+app.mount('/', StaticFiles(directory=os.path.join(ROOT,'..','frontend'),html=True), name='ui')

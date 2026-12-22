@@ -1,0 +1,55 @@
+<!DOCTYPE html><html lang=zh><head><meta charset=utf-8><title>SplitStudio 登录</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#121212;font-family:system-ui,'Segoe UI';color:#ddd}
+.box{background:#1c1c1c;border:1px solid #333;border-radius:12px;padding:36px 40px;width:320px}
+h1{margin:0 0 6px;font-size:20px;color:#e8a020}
+.sub{color:#888;font-size:12px;margin-bottom:22px}
+label{display:block;font-size:12px;color:#999;margin:12px 0 4px}
+input{width:100%;box-sizing:border-box;background:#222;color:#ddd;border:1px solid #555;padding:9px 10px;border-radius:6px;font-size:14px}
+button{width:100%;margin-top:20px;background:#26466e;color:#fff;border:0;border-radius:6px;padding:10px;font-size:14px;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+#msg{margin-top:14px;font-size:13px;color:#ff6b5b;min-height:18px}
+#tip{margin-top:10px;font-size:12px;color:#888}
+</style></head><body>
+<div class=box>
+<h1>SplitStudio</h1>
+<div class=sub>影片工作台 · 管理员登录（账号同用户中心）</div>
+<label>用户名</label><input id=u autocomplete=username>
+<label>密码</label><input id=p type=password autocomplete=current-password>
+<button id=btn onclick="doLogin()">登 录</button>
+<div id=msg></div>
+<div id=tip></div>
+</div>
+<script src="/api.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  const tk=q.get('token');
+  if(tk){ // 主系统带 token 跳转过来
+    $('tip').textContent='检测到登录凭据，正在进入…';
+    ssSetToken(tk);
+    const r=await fetch('/api/auth/me',{headers:{Authorization:'Bearer '+tk}});
+    if(r.ok){const j=await r.json();if(j.user&&j.user.role==='admin')return location.replace('/index.html')}
+    ssClearToken();$('tip').textContent='凭据无效或非管理员，请直接登录';
+  }
+  const nx=q.get('next')||'/index.html';
+  if(!nx.startsWith('/'))nx='/index.html';
+  window._next=nx;
+  if(q.get('expired'))$('msg').textContent='登录已过期，请重新登录';
+  $('u').focus();
+})();
+$('p').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+async function doLogin(){
+  const u=$('u').value.trim(),p=$('p').value;
+  if(!u||!p){$('msg').textContent='请输入用户名和密码';return}
+  $('btn').disabled=true;$('msg').textContent='正在登录…';
+  try{
+    const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
+    const j=await r.json();
+    if(!r.ok){$('msg').textContent=j.error||'登录失败';$('btn').disabled=false;return}
+    ssSetToken(j.token);
+    location.replace(window._next||'/index.html');
+  }catch(e){$('msg').textContent='登录失败：'+e.message;$('btn').disabled=false}
+}
+</script></body></html>

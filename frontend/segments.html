@@ -1,0 +1,392 @@
+<!DOCTYPE html><html lang=zh><head><meta charset=utf-8><title>分段编辑 · SplitStudio</title>
+<style>
+body{margin:0;font-family:system-ui,'Segoe UI';background:#121212;color:#ddd;overflow:hidden}
+button{background:#333;color:#ddd;border:1px solid #555;border-radius:4px;padding:5px 10px;cursor:pointer;font-size:13px}
+button.primary{background:#26466e}button.green{background:#1e4d2b}button.warn{background:#5d2a1f}button.small{padding:3px 8px;font-size:12px}
+input{background:#222;color:#ddd;border:1px solid #555;padding:5px 8px;border-radius:4px;font-size:13px}
+.meta{color:#888;font-size:12px}
+#top{padding:10px 16px;background:#1c1c1c;border-bottom:1px solid #333;display:flex;gap:12px;align-items:center}
+#top b{color:#e8a020}
+#wrap{display:flex;height:calc(100vh - 45px)}
+#left{width:330px;min-width:330px;border-right:1px solid #333;overflow-y:auto;padding:8px;box-sizing:border-box}
+.segcard{border:1px solid #333;border-radius:5px;padding:6px 10px;background:#1a1a1a;font-size:13px;margin-bottom:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.segcard:hover{border-color:#666}
+.segcard.sel{border-color:#e8a020;background:#26200f}
+.segcard.acc{border-left:4px solid #2ecc71}
+#right{flex:1;display:flex;flex-direction:column;padding:12px;overflow:auto;box-sizing:border-box}
+#player{width:100%;max-height:52vh;background:#000;border-radius:8px}
+.banner{padding:8px 12px;border-radius:6px;margin:0 0 10px;font-size:13px}
+.banner.fail{background:#6b2419;color:#ffb0a0}.banner.pending{background:#5d4a1f;color:#ffd479}
+#editor{margin-top:10px;background:#1a1a1a;border:1px solid #333;border-radius:8px;padding:10px 12px;font-size:13px}
+#editor .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#editor label{color:#999;font-size:12px}
+#editor input.tm{width:86px}
+#timelinebox{margin-top:10px}
+#tlruler{position:relative;height:16px;font-size:10px;color:#777;margin-bottom:2px}
+#tlruler span{position:absolute;transform:translateX(-50%)}
+#timeline{position:relative;height:72px;background:#0d0d0d;border:1px solid #383838;border-radius:6px;overflow:hidden;cursor:crosshair}
+.blk{position:absolute;top:6px;bottom:6px;background:#2c4a33;border:1px solid #3d6b48;border-radius:3px;min-width:2px;overflow:hidden}
+.blk.acc{background:#1e4d2b;border-color:#2ecc71}
+.blk.sel{outline:2px solid #e8a020;background:#3a3312;z-index:2}
+.blk .n{position:absolute;top:1px;left:3px;font-size:10px;color:#9fd7ab;white-space:nowrap}
+.tick{position:absolute;top:0;bottom:0;width:1px;background:#3a3a3a}
+.handle{position:absolute;top:0;bottom:0;width:14px;margin-left:-7px;background:linear-gradient(90deg,#ff9d1c,#e8a020);border:2px solid #ffd479;border-radius:4px;cursor:ew-resize;z-index:5;box-shadow:0 0 10px rgba(232,160,32,.9)}
+.handle:hover{background:#ffb84d}
+.handle .hl{position:absolute;top:3px;left:16px;font-size:11px;color:#ffd479;white-space:nowrap;background:rgba(0,0,0,.65);padding:1px 5px;border-radius:3px}
+#tlhint{color:#888;font-size:12px;margin-top:6px;line-height:1.7}
+#trimruler{position:relative;height:16px;font-size:10px;color:#777;margin-bottom:2px}
+#trimruler span{position:absolute;transform:translateX(-50%)}
+#trimbar{position:relative;height:64px;background:#101010;border:1px solid #383838;border-radius:6px;cursor:crosshair;overflow:hidden}
+.segbox{position:absolute;top:5px;bottom:5px;border:2px solid #ff4d3d;background:rgba(255,77,61,.10);border-radius:4px;box-sizing:border-box}
+.seghandle{position:absolute;left:0;top:-2px;bottom:-2px;width:12px;background:#ff4d3d;border-radius:3px;cursor:ew-resize;z-index:4;box-shadow:0 0 8px rgba(255,77,61,.8)}
+.seghandle.right{left:auto;right:0}
+.seghandle:hover{background:#ff7a6b}
+.seghandle .tlabel{position:absolute;top:3px;font-size:11px;color:#ffb3ab;background:rgba(0,0,0,.65);padding:1px 5px;border-radius:3px;white-space:nowrap}
+.seghandle:not(.right) .tlabel{left:14px}
+.seghandle.right .tlabel{right:14px}
+.playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;opacity:.85;pointer-events:none;z-index:6}
+.oblk{position:absolute;top:8px;bottom:8px;background:#2c4a33;border:1px solid #3d6b48;border-radius:3px;cursor:pointer}
+.oblk.acc{background:#1e4d2b;border-color:#2ecc71}
+.saved{color:#2ecc71}
+#seglist .empty{color:#888;padding:20px;font-size:13px}
+</style></head><body>
+<div id=top>
+<button class=small onclick="location.href='/'">← 返回片库</button>
+<b id=srcname>加载中…</b>
+<span class=meta id=srcdur></span>
+<span id=savedinfo class=saved></span>
+<span style="margin-left:auto;display:flex;gap:10px;align-items:center">
+<span class=meta>拖动橙色拆分条调整边界 · 自动保存</span>
+<span id=cutstate class=meta></span>
+<button id=cutbtn class=small onclick="cutToggle()">⬇ 导出已采纳</button>
+</span>
+</div>
+<div id=wrap>
+<div id=left><div id=seglist><div class=empty>加载中…</div></div></div>
+<div id=right>
+<div id=banner></div>
+<video id=player controls preload=metadata></video>
+<div id=editor></div>
+<div id=trimbox>
+<div id=trimruler></div>
+<div id=trimbar></div>
+</div>
+<div id=timelinebox>
+<div id=tlruler></div>
+<div id=timeline></div>
+<div id=tlhint>上：放大修剪视图——红色手柄贴在当前段两端，左右拖拽修剪（自动保存，不会越过相邻段）· 点击定位播放
+下：全片总览——橙色拆分条同样可拖 · 白线为播放头
+键盘：←/→ 定位 ±0.5s（Shift ±0.1s）· Alt+←/→ 起点 ±0.1s · , / . 终点 ±0.1s · [ ] 起点逐帧 · - / = 终点逐帧</div>
+</div>
+</div>
+</div>
+<script>
+// 登录守卫：未登录跳登录页；支持主系统带 ?token= 跳转过来
+(function(){
+ const q=new URLSearchParams(location.search);const tk=q.get('token');
+ if(tk){localStorage.setItem('ss_token',tk);document.cookie='ss_token='+tk+';path=/;max-age=43200;SameSite=Lax';q.delete('token');const rest=q.toString();history.replaceState(null,'',location.pathname+(rest?('?'+rest):''))}
+ fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>{if(r.status===401)location.href='/login.html?next='+encodeURIComponent(location.pathname+location.search)});
+})();
+</script>
+<script>
+let SID=parseInt(new URLSearchParams(location.search).get('sid'));
+let SEGS=[],SRC=null,sel=-1,loopSeg=false,TRIMW=[0,1];
+const $=id=>document.getElementById(id);
+const fmt=t=>{const m=Math.floor(t/60),s=(t%60).toFixed(1);return m+':'+(s<10?'0':'')+s};
+function parseT(v){
+ v=(''+v).trim();
+ if(v.includes(':')){const p=v.split(':');return (parseFloat(p[0])||0)*60+(parseFloat(p[1])||0)}
+ const x=parseFloat(v);return isNaN(x)?null:x;
+}
+async function load(){
+ const r=await fetch('/api/segments/'+SID);const j=await r.json();
+ if(!j.source){$('srcname').textContent='找不到该片源 (src '+SID+')';return}
+ SRC=j.source;SEGS=j.segments;
+ $('srcname').textContent=SRC.name||('src '+SID);
+ $('srcdur').textContent='总时长 '+fmt(SRC.dur||0)+' · '+SEGS.length+' 段 · 已采纳 '+SEGS.filter(s=>s.accepted).length+' 段';
+ $('player').src='/api/playfile/'+SID;
+ checkBanner();
+ if(sel<0&&SEGS.length)select(0);else{renderList();renderTL();renderEditor()}
+}
+async function checkBanner(){
+ try{
+  const r=await fetch('/api/libcheck/status?path='+encodeURIComponent(SRC.path));const j=await r.json();
+  const v=j.report&&j.report.verdict;
+  if(v==='fail')$('banner').innerHTML='<div class="banner fail">✗ 原片片库检查判定：打回 — 切片可能无法满足交付要求，建议更换片源</div>';
+  else if(v==='pending')$('banner').innerHTML='<div class="banner pending">⚠ 原片片库检查存在待确认项，请先查看检查报告再采纳切片</div>';
+ }catch(e){}
+}
+function bounds(i){
+ const lo=i>0?SEGS[i-1].end:0;
+ const hi=i<SEGS.length-1?SEGS[i+1].start:(SRC?SRC.dur:36000);
+ return [lo,hi];
+}
+function setT(i,k,t){
+ const s=SEGS[i];if(!s||t==null||isNaN(t))return;
+ const [lo,hi]=bounds(i);
+ if(k===0){s.start=+Math.min(Math.max(t,lo),s.end-0.2).toFixed(3)}
+ else{s.end=+Math.max(Math.min(t,hi),s.start+0.2).toFixed(3)}
+ s.dur=+(s.end-s.start).toFixed(2);
+}
+function select(i){sel=i;const s=SEGS[i];if(s)$('player').currentTime=Math.max(0,s.start);renderList();renderTL();TRIMW=trimWin();renderTrim();renderEditor()}
+function renderList(){
+ const el=$('seglist');el.innerHTML='';
+ if(!SEGS.length){el.innerHTML='<div class=empty>该影片暂无分段，请先「开始分片」</div>';return}
+ SEGS.forEach((s,i)=>{
+  const d=document.createElement('div');
+  d.className='segcard'+(s.accepted?' acc':'')+(i===sel?' sel':'');
+  const left=document.createElement('span');
+  left.innerHTML='<b>#'+(i+1)+'</b> '+fmt(s.start)+'–'+fmt(s.end)+' <span class=meta>('+s.dur+'s)</span>';
+  const right=document.createElement('span');
+  const bp=document.createElement('button');
+  bp.className='small';bp.textContent='▶';bp.title='播放此段';
+  bp.onclick=e=>{e.stopPropagation();$('player').currentTime=Math.max(0,s.start);$('player').play()};
+  const ba=document.createElement('button');
+  ba.className='small'+(s.accepted?'':' green');
+  ba.textContent=s.accepted?'✗':'✓';ba.title=s.accepted?'取消采纳':'采纳';
+  ba.onclick=e=>{e.stopPropagation();setAcc(i,s.accepted?0:1)};
+  right.appendChild(bp);right.appendChild(ba);
+  d.appendChild(left);d.appendChild(right);
+  d.onclick=()=>select(i);
+  el.appendChild(d);
+ });
+}
+function renderEditor(){
+ const box=$('editor');const s=SEGS[sel];
+ if(!s){box.innerHTML='<span class=meta>未选中分段</span>';return}
+ box.innerHTML=
+  '<div class=row><b style="color:#e8a020">段 #'+(sel+1)+' / '+SEGS.length+'</b>'
+  +'<span class=meta>'+s.shots+'镜 · 出场'+s.distinct_persons+'人 · 场景'+s.scenes+' · V '+s.V+' · R '+s.R+'</span>'
+  +'<span style="margin-left:auto;display:flex;gap:8px;align-items:center">'
+  +'<label><input type=checkbox id=loopc '+(loopSeg?'checked':'')+'> 循环</label>'
+  +'<button class="small primary" onclick="playSeg()">▶ 播放本段</button>'
+  +(s.accepted?'<button class=small onclick="setAcc(sel,0)">✗ 取消采纳</button>'
+             :'<button class="small green" onclick="setAcc(sel,1)">✓ 采纳</button>')
+  +'</span></div>'
+  +'<div class=row>'
+  +'<label>起点 <input class=tm id=t0 value="'+fmt(s.start)+'"></label>'
+  +'<button class=small onclick="nudge(0,-0.1)">⟨-0.1s</button><button class=small onclick="nudge(0,0.1)">+0.1s⟩</button>'
+  +'<button class=small onclick="nudge(0,-0.04)">⟨-1帧</button><button class=small onclick="nudge(0,0.04)">+1帧⟩</button>'
+  +'<span style="width:14px"></span>'
+  +'<label>终点 <input class=tm id=t1 value="'+fmt(s.end)+'"></label>'
+  +'<button class=small onclick="nudge(1,-0.1)">⟨-0.1s</button><button class=small onclick="nudge(1,0.1)">+0.1s⟩</button>'
+  +'<button class=small onclick="nudge(1,-0.04)">⟨-1帧</button><button class=small onclick="nudge(1,0.04)">+1帧⟩</button>'
+  +'<span class=meta style="margin-left:auto">时长 <b id=segdur style="color:#ddd">'+s.dur+'s</b></span>'
+  +'</div>';
+ $('t0').onchange=()=>applyT(0,parseT($('t0').value));
+ $('t1').onchange=()=>applyT(1,parseT($('t1').value));
+ $('loopc').onchange=e=>loopSeg=e.target.checked;
+}
+let saveTmr=null;
+function save(){
+ clearTimeout(saveTmr);
+ saveTmr=setTimeout(async()=>{
+  const s=SEGS[sel];if(!s)return;
+  const r=await fetch('/api/segment/'+s.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({start:s.start,end:s.end})});
+  if(r.ok)$('savedinfo').textContent='已保存 '+new Date().toLocaleTimeString();
+ },250);
+}
+function applyT(k,t){setT(sel,k,t);renderList();renderTL();renderTrimKeep();renderEditor();save()}
+function nudge(k,d){const s=SEGS[sel];if(!s)return;setT(sel,k,(k?s.end:s.start)+d);renderList();renderTL();renderTrimKeep();renderEditor();save()}
+function playSeg(){const s=SEGS[sel];if(!s)return;$('player').currentTime=Math.max(0,s.start);$('player').play()}
+async function setAcc(i,a){
+ const s=SEGS[i];if(!s)return;
+ const r=await fetch('/api/segment/'+s.id+'/accept',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accepted:a})});
+ if(r.ok){s.accepted=a?1:0;renderList();renderTL();renderTrimKeep();renderEditor()}
+}
+function trimWin(){
+ const s=SEGS[sel];if(!s||!SRC)return [0,1];
+ const d=SRC.dur||s.end;
+ const pad=Math.max((s.end-s.start)*0.25,2);
+ let w0=Math.max(0,s.start-pad),w1=Math.min(d,s.end+pad);
+ if(w1-w0<6){const c=(s.start+s.end)/2;w0=Math.max(0,c-3);w1=Math.min(d,Math.max(c+3,w0+6))}
+ return [w0,w1];
+}
+function niceStep(span){
+ const steps=[0.1,0.2,0.5,1,2,5,10,15,30,60,120,300,600];
+ for(const st of steps)if(span/st<=10)return st;
+ return 600;
+}
+function renderTrim(){
+ const tb=$('trimbar'),tr=$('trimruler');const s=SEGS[sel];
+ if(!s||!SRC){tb.innerHTML='';tr.innerHTML='';return}
+ const [w0,w1]=TRIMW;const span=(w1-w0)||1;
+ let h='';
+ SEGS.forEach((sg,i)=>{
+  if(i===sel)return;
+  const l=(sg.start-w0)/span*100,r=(sg.end-w0)/span*100;
+  if(r<=0||l>=100)return;
+  h+='<div class="oblk'+(sg.accepted?' acc':'')+'" style="left:'+Math.max(0,l).toFixed(2)+'%;width:'+Math.min(100,r-Math.max(0,l)).toFixed(2)+'%" data-i="'+i+'" title="段#'+(i+1)+' '+fmt(sg.start)+'–'+fmt(sg.end)+'（点击切换）"></div>';
+ });
+ const l=(s.start-w0)/span*100,w=(s.end-s.start)/span*100;
+ h+='<div class=segbox id=segbox style="left:'+l.toFixed(2)+'%;width:'+w.toFixed(2)+'%">'
+  +'<div class=seghandle id=th0><div class=tlabel>'+fmt(s.start)+'</div></div>'
+  +'<div class="seghandle right" id=th1><div class=tlabel>'+fmt(s.end)+'</div></div>'
+  +'</div>';
+ const ct=$('player').currentTime||0;
+ h+='<div class=playhead id=ph style="left:'+Math.max(0,Math.min(100,(ct-w0)/span*100)).toFixed(2)+'%"></div>';
+ tb.innerHTML=h;
+ const step=niceStep(span);let rh='';
+ for(let t=Math.ceil(w0/step)*step;t<=w1;t+=step)rh+='<span style="left:'+((t-w0)/span*100).toFixed(2)+'%">'+fmt(t).split('.')[0]+'</span>';
+ tr.innerHTML=rh;
+ tb.onclick=e=>{
+  if(e.target.closest('.seghandle'))return;
+  const rect=tb.getBoundingClientRect();
+  const t=w0+(e.clientX-rect.left)/rect.width*span;
+  $('player').currentTime=Math.max(0,Math.min(t,SRC.dur-0.05));
+ };
+ tb.querySelectorAll('.oblk').forEach(b=>{b.onclick=ev=>{ev.stopPropagation();select(parseInt(b.dataset.i))}});
+ dragTrim($('th0'),0);dragTrim($('th1'),1);
+}
+function dragTrim(hd,k){
+ if(!hd)return;
+ hd.onmousedown=e=>{
+  e.preventDefault();e.stopPropagation();
+  const tb=$('trimbar');const rect=tb.getBoundingClientRect();const span=TRIMW[1]-TRIMW[0];
+  document.body.style.cursor='ew-resize';
+  const move=ev=>{
+   const t=TRIMW[0]+(ev.clientX-rect.left)/rect.width*span;
+   setT(sel,k,t);
+   const s=SEGS[sel];if(!s)return;
+   const box=$('segbox');
+   if(box){
+    box.style.left=((s.start-TRIMW[0])/span*100).toFixed(2)+'%';
+    box.style.width=((s.end-s.start)/span*100).toFixed(2)+'%';
+    const l0=box.querySelector('#th0 .tlabel'),l1=box.querySelector('#th1 .tlabel');
+    if(l0)l0.textContent=fmt(s.start);if(l1)l1.textContent=fmt(s.end);
+   }
+   const inp=k?$('t1'):$('t0');if(inp)inp.value=fmt(s[k?'end':'start']);
+   const sd=$('segdur');if(sd)sd.textContent=s.dur+'s';
+   const ov=$('timeline');const dur=SRC.dur||1;
+   const hs=ov.querySelector('#hs'),he=ov.querySelector('#he'),blk=ov.querySelector('.blk.sel');
+   if(hs)hs.style.left=(s.start/dur*100).toFixed(3)+'%';
+   if(he)he.style.left=(s.end/dur*100).toFixed(3)+'%';
+   if(blk){blk.style.left=(s.start/dur*100).toFixed(3)+'%';blk.style.width=((s.end-s.start)/dur*100).toFixed(3)+'%'}
+  };
+  const up=()=>{
+   document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
+   document.body.style.cursor='';
+   renderList();renderTL();renderTrimKeep();save();
+  };
+  document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
+ };
+}
+function renderTrimKeep(){
+ const s=SEGS[sel];
+ if(s&&(s.start<TRIMW[0]||s.end>TRIMW[1]))TRIMW=trimWin();
+ renderTrim();
+}
+$('player').addEventListener('timeupdate',()=>{
+ const t=$('player').currentTime||0;
+ const oph=document.getElementById('oph');
+ if(oph&&SRC&&SRC.dur)oph.style.left=(t/SRC.dur*100).toFixed(2)+'%';
+ const ph=document.getElementById('ph');
+ if(ph&&TRIMW){const span=TRIMW[1]-TRIMW[0];ph.style.left=Math.max(0,Math.min(100,(t-TRIMW[0])/span*100)).toFixed(2)+'%'}
+});
+function renderTL(){
+ const tl=$('timeline');const dur=SRC&&SRC.dur?SRC.dur:1;
+ let h='';
+ SEGS.forEach((s,i)=>{
+  const l=(s.start/dur*100).toFixed(3),w=((s.end-s.start)/dur*100).toFixed(3);
+  h+='<div class="blk'+(s.accepted?' acc':'')+(i===sel?' sel':'')+'" style="left:'+l+'%;width:'+w+'%" title="段#'+(i+1)+' '+fmt(s.start)+'–'+fmt(s.end)+'">'
+   +(SEGS.length<=40?('<span class=n>#'+(i+1)+'</span>'):'')+'</div>';
+  if(i>0)h+='<div class=tick style="left:'+l+'%"></div>';
+ });
+ if(sel>=0&&SEGS[sel]){
+  const s=SEGS[sel];
+  h+='<div class=handle id=hs style="left:'+(s.start/dur*100).toFixed(3)+'%"><div class=hl>'+fmt(s.start)+'</div></div>'
+   +'<div class=handle id=he style="left:'+(s.end/dur*100).toFixed(3)+'%"><div class=hl>'+fmt(s.end)+'</div></div>';
+ }
+ h+='<div class=playhead id=oph style="left:'+((($('player').currentTime||0)/(dur||1))*100).toFixed(2)+'%"></div>';
+ tl.innerHTML=h;
+ let rh='';
+ for(let p=0;p<=100;p+=10)rh+='<span style="left:'+p+'%">'+fmt(dur*p/100).split('.')[0]+'</span>';
+ $('tlruler').innerHTML=rh;
+ tl.onclick=e=>{
+  if(e.target.closest('.handle'))return;
+  const rect=tl.getBoundingClientRect();
+  const t=(e.clientX-rect.left)/rect.width*dur;
+  $('player').currentTime=Math.max(0,Math.min(t,dur-0.05));
+ };
+ dragify($('hs'),0);dragify($('he'),1);
+}
+function dragify(hd,k){
+ if(!hd)return;
+ hd.onmousedown=e=>{
+  e.preventDefault();e.stopPropagation();
+  const tl=$('timeline');const rect=tl.getBoundingClientRect();const dur=SRC.dur;
+  document.body.style.cursor='ew-resize';
+  const move=ev=>{
+   const t=(ev.clientX-rect.left)/rect.width*dur;
+   setT(sel,k,t);
+   const s=SEGS[sel];if(!s)return;
+   const key=k?'end':'start';
+   hd.style.left=(s[key]/dur*100).toFixed(3)+'%';
+   const lb=hd.querySelector('.hl');if(lb)lb.textContent=fmt(s[key]);
+   const inp=k?$('t1'):$('t0');if(inp)inp.value=fmt(s[key]);
+   const sd=$('segdur');if(sd)sd.textContent=s.dur+'s';
+   const blk=tl.querySelector('.blk.sel');
+   if(blk){blk.style.left=(s.start/dur*100).toFixed(3)+'%';blk.style.width=((s.end-s.start)/dur*100).toFixed(3)+'%'}
+  };
+  const up=()=>{
+   document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
+   document.body.style.cursor='';
+   renderList();renderTL();renderTrimKeep();save();
+  };
+  document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
+ };
+}
+setInterval(()=>{
+ const s=sel>=0?SEGS[sel]:null;if(!s)return;
+ const v=$('player');
+ if(!v.paused&&v.currentTime>=s.end-0.03){
+  if(loopSeg)v.currentTime=Math.max(0,s.start);else v.pause();
+ }
+},100);
+document.addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT')return;
+ const s=SEGS[sel];if(!s)return;
+ const step=e.shiftKey?0.1:0.5;
+ if(e.key==='ArrowLeft'){e.preventDefault();if(e.altKey)nudge(0,-step);else $('player').currentTime-=step}
+ else if(e.key==='ArrowRight'){e.preventDefault();if(e.altKey)nudge(0,step);else $('player').currentTime+=step}
+ else if(e.key==='[')nudge(0,-0.04);
+ else if(e.key===']')nudge(0,0.04);
+ else if(e.key===',')nudge(1,-0.1);
+ else if(e.key==='.')nudge(1,0.1);
+ else if(e.key==='-')nudge(1,-0.04);
+ else if(e.key==='=')nudge(1,0.04);
+});
+async function cutToggle(){
+ const btn=$('cutbtn');
+ if(btn.dataset.running==='1'){
+  await fetch('/api/cut/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sid:SID})});
+  $('cutstate').textContent='正在停止…';
+  return;
+ }
+ const r=await fetch('/api/cut/'+SID,{method:'POST'});
+ const j=await r.json();
+ if(j.error){alert('导出失败：'+j.error);return}
+ if(j.started||j.running){$('cutstate').textContent='导出启动…';pollCut()}
+}
+async function pollCut(){
+ const r=await fetch('/api/cut/status/'+SID);
+ const j=await r.json();
+ const st=j.state||{};const el=$('cutstate');const btn=$('cutbtn');
+ if(j.running||st.running){
+  btn.dataset.running='1';btn.textContent='■ 停止导出';
+  el.textContent='导出中 '+st.done+'/'+st.total+'（'+(st.overall!=null?st.overall:0)+'%）· '+(st.cur||st.msg||'');
+  setTimeout(pollCut,1500);return;
+ }
+ btn.dataset.running='0';btn.textContent='⬇ 导出已采纳';
+ if(st&&st.finished){
+  if(st.stopped)el.textContent='导出已停止（已完成 '+st.done+'/'+st.total+'）';
+  else if(st.error)el.textContent='导出失败：'+st.error;
+  else{
+   const ok=(st.results||[]).filter(x=>x.rc===0).length;
+   el.textContent='导出完成 '+ok+'/'+(st.results||[]).length+' 条 → '+(st.outdir||'');
+  }
+ } else el.textContent='';
+}
+load();
+pollCut();
+</script></body></html>

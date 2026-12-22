@@ -1,0 +1,146 @@
+<!DOCTYPE html><html lang=zh><head><meta charset=utf-8><title>SplitStudio 影片工作台</title>
+<style>
+body{margin:0;font-family:system-ui,'Segoe UI';background:#121212;color:#ddd}
+#top{padding:10px 20px;background:#1c1c1c;border-bottom:1px solid #333;display:flex;gap:14px;align-items:center;position:sticky;top:0;z-index:9}
+#top b{color:#e8a020;font-size:16px}
+button{background:#333;color:#ddd;border:1px solid #555;border-radius:4px;padding:5px 12px;cursor:pointer;font-size:13px}
+button.primary{background:#26466e}button.green{background:#1e4d2b}button.warn{background:#5d2a1f}button.small{padding:3px 8px;font-size:12px}
+input,select,textarea{background:#222;color:#ddd;border:1px solid #555;padding:5px 8px;border-radius:4px;font-size:13px}
+textarea{width:100%;box-sizing:border-box;resize:vertical;font-family:inherit}
+#toolbar{display:flex;gap:12px;align-items:center;padding:14px 20px 0}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:16px}
+.card{background:#1a1a1a;border:1px solid #333;border-radius:8px;overflow:hidden}
+.card img{width:100%;height:150px;object-fit:cover;background:#000;cursor:pointer}
+.cbody{padding:10px;font-size:13px}
+.cinfo{color:#999;font-size:12px;margin:4px 0}
+.cdesc{color:#aaa;font-size:12px;margin:4px 0;min-height:16px;max-height:34px;overflow:hidden}
+.caactions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.badge{display:inline-block;padding:1px 8px;border-radius:3px;font-size:12px}
+.b_movie{background:#26466e;color:#9cc3f0}.b_tv{background:#1e4d2b;color:#7ee2a8}
+#status{font-size:12px;color:#e8a020}
+#modal,#delmodal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto}
+.mbox{background:#1c1c1c;border:1px solid #444;border-radius:10px;padding:20px;max-width:480px;margin:0 auto}
+.mbox h3{margin:0 0 14px}
+.mrow{margin-bottom:10px}
+.mrow label{display:block;font-size:12px;color:#999;margin-bottom:3px}
+.mrow input,.mrow select{width:100%;box-sizing:border-box}
+.empty{color:#777;padding:40px;text-align:center;font-size:14px}
+</style></head><body>
+<div id=top><b>SplitStudio</b> 影片工作台
+<span id=status></span>
+<span style="margin-left:auto;display:flex;gap:10px;align-items:center">
+<span id=userinfo style="font-size:12px;color:#999"></span>
+<button onclick="ssLogout()">退出</button>
+</span></div>
+<div id=toolbar>
+<button class=green onclick="showAdd()">＋ 新建片库</button>
+<button onclick="showCfg()">⚙ 设置</button>
+<button onclick="showAudit()">📜 操作日志</button>
+</div>
+<div id=grid></div>
+
+<div id=modal onclick="if(event.target===this)hideModal()">
+<div class=mbox>
+<h3 id=mtitle>新建片库</h3>
+<div class=mrow><label>片库名称 *</label><input id=m_name placeholder="如：流浪地球2"></div>
+<div class=mrow><label>片源介绍</label><textarea id=m_desc rows=3 placeholder="简介、来源、备注等"></textarea></div>
+<div class=mrow><label>影片类型 *</label>
+<select id=m_type><option value=movie>电影（单部片源）</option><option value=tv>电视剧（可多集）</option></select></div>
+<div style="text-align:right"><button class=primary onclick="saveLib()">保存</button> <button onclick="hideModal()">取消</button></div>
+</div>
+</div>
+<div id=delmodal onclick="if(event.target===this)hideDel()">
+<div class=mbox>
+<h3>删除片库</h3>
+<div id=delmsg style="font-size:13px;color:#bbb;margin-bottom:14px"></div>
+<div style="text-align:right"><button class=warn onclick="doDel()">确认删除</button> <button onclick="hideDel()">取消</button></div>
+</div>
+</div>
+<div id=cfgmodal style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto">
+<div class=mbox>
+<h3>⚙ 设置</h3>
+<div class=mrow><label>片库目录</label><input id=c_lib></div>
+<div class=mrow><label>输出目录</label><input id=c_out></div>
+<div class=mrow><label>AI API 地址（OpenAI 兼容）</label><input id=c_base></div>
+<div class=mrow><label>AI 模型名</label><input id=c_model></div>
+<div class=mrow><label>AI API Key</label><input id=c_key type=password placeholder="***"></div>
+<div style="text-align:right"><button class=primary onclick="saveCfg()">保存设置</button> <button onclick="hideCfg()">关闭</button></div>
+</div>
+</div>
+<div id=auditmodal style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99;padding:40px;overflow:auto">
+<div class=mbox style="max-width:820px">
+<h3>📜 操作日志（最近 300 条）</h3>
+<table class=chktable id=auditbody></table>
+<div style="text-align:right;margin-top:12px"><button onclick="hideAudit()">关闭</button></div>
+</div>
+</div>
+<style>.chktable{width:100%;border-collapse:collapse;font-size:12px}.chktable th{background:#242424;text-align:left;padding:6px 10px;border:1px solid #383838}.chktable td{border:1px solid #303030;padding:6px 10px;color:#ccc}</style>
+<script src="/api.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let LIBS=[],DELID=null,EDITID=null;
+async function boot(){const u=await ssBoot();if(!u)return;$('userinfo').textContent=u.display_name||u.username;loadLibs()}
+async function loadLibs(){
+ const j=await ssJson('/api/libraries');LIBS=j.items;
+ const el=$('grid');el.innerHTML='';
+ if(!LIBS.length){el.innerHTML='<div class=empty>还没有片库，点「＋ 新建片库」创建</div>';return}
+ for(const l of LIBS){
+  const d=document.createElement('div');d.className='card';
+  const cover=l.cover?('<img src="/api/thumb?path='+encodeURIComponent(l.cover)+'" onclick="openLib('+l.id+')">'):'<div style="height:150px;background:#000;color:#555;display:flex;align-items:center;justify-content:center;font-size:13px">暂无片源</div>';
+  const badge=l.type==='tv'?'<span class="badge b_tv">电视剧</span>':'<span class="badge b_movie">电影</span>';
+  d.innerHTML=cover+'<div class=cbody><b>'+esc(l.name)+'</b> '+badge
+   +'<div class=cinfo>片源 '+l.src_count+' 个 · 创建于 '+(l.created_at||'').slice(0,10)+'</div>'
+   +'<div class=cdesc>'+esc(l.desc||'')+'</div>'
+   +'<div class=caactions>'
+   +'<button class="small primary" onclick="openLib('+l.id+')">进入片库</button>'
+   +'<button class=small onclick="showEdit('+l.id+')">编辑</button>'
+   +'<button class="small warn" onclick="showDel('+l.id+')">删除</button>'
+   +'</div></div>';
+  el.appendChild(d);
+ }
+}
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function openLib(id){location.href='/library.html?id='+id}
+function showAdd(){EDITID=null;$('mtitle').textContent='新建片库';$('m_name').value='';$('m_desc').value='';$('m_type').value='movie';$('modal').style.display='block'}
+function showEdit(id){
+ const l=LIBS.find(x=>x.id===id);if(!l)return;
+ EDITID=id;$('mtitle').textContent='编辑片库';$('m_name').value=l.name;$('m_desc').value=l.desc||'';$('m_type').value=l.type;$('modal').style.display='block'}
+function hideModal(){$('modal').style.display='none'}
+async function saveLib(){
+ const body={name:$('m_name').value,desc:$('m_desc').value,type:$('m_type').value};
+ try{
+  if(EDITID)await ssJson('/api/libraries/'+EDITID,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  else await ssJson('/api/libraries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  hideModal();$('status').textContent=EDITID?'片库已更新':'片库已创建';loadLibs();
+ }catch(e){alert(e.message)}
+}
+function showDel(id){
+ DELID=id;const l=LIBS.find(x=>x.id===id);
+ $('delmsg').textContent='确定删除片库「'+(l?l.name:'')+'」？片源文件不会被删除，仅解除登记。';
+ $('delmodal').style.display='block'}
+function hideDel(){$('delmodal').style.display='none'}
+async function doDel(){
+ if(!DELID)return;
+ await ssJson('/api/libraries/'+DELID,{method:'DELETE'});
+ hideDel();$('status').textContent='片库已删除';loadLibs();
+}
+async function showCfg(){
+ const j=await ssJson('/api/config');
+ $('c_lib').value=j.lib_dir||'';$('c_out').value=j.out_dir||'';
+ $('c_base').value=j.ai.api_base||'';$('c_model').value=j.ai.model||'';$('c_key').value=j.ai.api_key||'';
+ $('cfgmodal').style.display='block'}
+function hideCfg(){$('cfgmodal').style.display='none'}
+async function saveCfg(){
+ await ssJson('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  lib_dir:$('c_lib').value,out_dir:$('c_out').value,
+  ai:{api_base:$('c_base').value,api_key:$('c_key').value,model:$('c_model').value}})});
+ hideCfg();$('status').textContent='设置已保存';
+}
+async function showAudit(){
+ const j=await ssJson('/api/audit?limit=300');
+ let h='<tr><th>时间</th><th>用户</th><th>操作</th><th>详情</th></tr>';
+ for(const it of j.items)h+='<tr><td>'+(it.ts||'')+'</td><td>'+esc(it.username)+'</td><td>'+esc(it.action)+'</td><td>'+esc(it.detail)+'</td></tr>';
+ $('auditbody').innerHTML=h;$('auditmodal').style.display='block'}
+function hideAudit(){$('auditmodal').style.display='none'}
+boot();
+</script></body></html>
