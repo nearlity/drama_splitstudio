@@ -68,6 +68,7 @@ while True:
     if i%500==0: print('frame',i,'ts',round(ts,1),'cuts',len(cuts),'elapsed',round(time.time()-t0,0),flush=True)
 proc.wait(); time.sleep(0.5)
 print('scan v5 done:',i,'frames,',len(cuts),'cuts,',len(per_frame),'yolo entries in',round(time.time()-t0,0),'s')
-json.dump(cuts,open(os.path.join(base,'scene_cuts_full.json'),'w'))
+# 注意：不再覆盖 scene_cuts_full.json（切点以 scan_transnet 的神经检测结果为准，
+# 本脚本的直方图 cuts 存在去重时序 bug：prev_ts 每帧刷新导致恒为 0 切点）
 json.dump(per_frame,open(os.path.join(base,'frame_stats.json'),'w'))
 print('saved')
