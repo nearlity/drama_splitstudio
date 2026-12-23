@@ -609,8 +609,8 @@ async function pollCheck(i,enc){
   while(true){
    try{ j=await ssJson('/api/libcheck/status?path='+enc); }
    catch(e){ POLL[s.path]=null; if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i); return }
-   // running=false 但 verdict 仍是 running：子进程刚退出、db 还没写终值，宽限轮询等待
-   if(!j.running && j.verdict!=='running')break;
+   // running=false 但 verdict 缺失/仍是 running：子进程刚退出、db 终值未落盘，宽限轮询等待
+   if(!j.running && j.verdict && j.verdict!=='running')break;
    if(!j.running){grace++;if(grace>10)break}
    const st=j.pstate||null;
    const msg=(st&&st.msg?st.msg.replace(/^\[[^\]]*\]\s*/,''):(j.progress||'检测中…').replace(/^\[[^\]]*\]\s*/,''));

@@ -406,6 +406,7 @@ async def api_libcheck_start(req: Request):
     return {'started':True}
 @app.get('/api/libcheck/status')
 def api_libcheck_status(path: str):
+    path=os.path.normpath(path)
     ckd=check_dir(path); prog=''
     p=CHECKS.get(path)
     if p is not None and p.poll() is not None:
@@ -435,17 +436,19 @@ def api_libcheck_status(path: str):
     return {'running':running,'progress':prog,'pstate':pstate,'verdict':(row or {}).get('verdict'),'report':rep}
 @app.get('/api/libcheck/report')
 def api_libcheck_report(path: str):
+    path=os.path.normpath(path)
     rp=os.path.join(check_dir(path),'report.json')
     if not os.path.exists(rp): return JSONResponse({'error':'no report'},status_code=404)
     return FileResponse(rp,media_type='application/json',filename='libcheck_report.json')
 @app.get('/api/libcheck/frame')
 def api_libcheck_frame(path: str, f: str):
+    path=os.path.normpath(path)
     ckd=os.path.normpath(check_dir(path)); fp=os.path.normpath(os.path.join(ckd,f))
     if not fp.startswith(ckd+os.sep) or not os.path.exists(fp): return JSONResponse({'error':'no frame'},status_code=404)
     return FileResponse(fp,media_type='image/jpeg')
 @app.post('/api/libcheck/stop')
 async def api_libcheck_stop(req: Request):
-    b=await req.json(); path=b.get('path','')
+    b=await req.json(); path=os.path.normpath(b.get('path',''))
     p=CHECKS.pop(path,None)
     kill_tree(p)
     db.set_check(path,os.path.basename(path),'stopped',check_dir(path),'{"error":"用户停止"}')
