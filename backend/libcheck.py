@@ -3,7 +3,6 @@
 # 全部走片头信息（ffprobe 一次调用），不做全片解码/count_frames/VFR/黑边/码率/音轨检测
 import sys, os, re, json, time, shutil, subprocess, hashlib, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
 import db
 from pipeline_lib import find_ffmpeg, gpu_err
 

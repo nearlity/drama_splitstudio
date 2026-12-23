@@ -2,7 +2,6 @@
 # 进度写 data/src_<sid>/cut.json，被 /api/cut/stop 用 taskkill /T 终止后不会留下孤儿 ffmpeg
 import json, os, sys, subprocess, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
 import db
 from pipeline_lib import find_ffmpeg, gpu_err
 

@@ -411,6 +411,12 @@ def api_libcheck_status(path: str):
         lines=[x for x in open(pp,encoding='utf-8',errors='ignore').read().strip().split('\n') if x.strip()]
         prog=lines[-1] if lines else ''
     row=db.get_check(path)
+    running=(p is not None and p.poll() is None)
+    if not running and row and row['verdict']=='running' and not os.path.exists(os.path.join(ckd,'report.json')):
+        # 子进程已退出但 verdict 仍挂 running（异常崩溃没写报告）：标 error 防止 UI 永久卡"检测中"
+        db.set_check(path,os.path.basename(path),'error',ckd,
+            json.dumps({'error':'检片子进程异常退出（未产出报告）'},ensure_ascii=False))
+        row=db.get_check(path)
     rep=None
     rp=os.path.join(ckd,'report.json')
     if os.path.exists(rp):
