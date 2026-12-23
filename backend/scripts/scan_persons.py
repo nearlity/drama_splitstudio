@@ -3,8 +3,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline_lib import find_ffmpeg
 import numpy as np
 from ultralytics import YOLO
+import torch
 base=sys.argv[2] if len(sys.argv)>2 else '.'
 vid=sys.argv[1]
+if not torch.cuda.is_available():
+    print('FATAL: GPU 不可用（CUDA 未启用），本流程强制要求 GPU，不回退 CPU'); sys.exit(3)
 model=YOLO('yolov8n.pt')
 cmd=[find_ffmpeg(),
  '-i',vid,'-an','-t','1800','-vf','scale=480:-2,showinfo','-f','rawvideo','-pix_fmt','bgr24','-']
@@ -40,7 +43,7 @@ while True:
     prev_hist=hist
     # YOLO track every 2nd frame (ids for distinct-person count)
     if i%2==0:
-        r=model.track(arr,persist=True,verbose=False,classes=[0],conf=0.35,imgsz=480,tracker='bytetrack.yaml')[0]
+        r=model.track(arr,persist=True,verbose=False,classes=[0],conf=0.35,imgsz=480,device=0,tracker='bytetrack.yaml')[0]
         ids=[];boxes=[]
         if r.boxes is not None and r.boxes.id is not None:
             for bx,bid in zip(r.boxes,r.boxes.id):

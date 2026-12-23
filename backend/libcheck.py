@@ -5,7 +5,7 @@ import sys, os, re, json, time, shutil, subprocess, hashlib, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
 import db
-from pipeline_lib import find_ffmpeg
+from pipeline_lib import find_ffmpeg, gpu_err
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, '..', 'data')
@@ -107,6 +107,12 @@ def main():
             return
         ffmpeg = find_ffmpeg()
         ffprobe = find_ffprobe()
+        # GPU 预检：检片抽样帧解码强制走 GPU，不可用直接报错
+        gerr = gpu_err(ffmpeg)
+        if gerr:
+            db.set_check(vid, name, 'error', ckd, json.dumps({'error': 'GPU 环境不可用：' + gerr}, ensure_ascii=False))
+            prog('GPU 环境不可用，检查终止：%s' % gerr)
+            return
         prog('[1/3] 读取片头元数据 (ffprobe)...', stage=1, frac=0.1)
         rep = {'path': vid, 'name': name, 'checked_at': datetime.datetime.now().isoformat(timespec='seconds'),
                'methods': {'ffmpeg': ffmpeg, 'ffprobe': ffprobe or ''}, 'cmds': [], 'samples': [], 'human_review': []}
@@ -176,7 +182,7 @@ def main():
         want = [('f_%02d.jpg' % i, durr * (i + 0.5) / SAMPLE_FRAMES) for i in range(SAMPLE_FRAMES)] if durr > 0 else []
         for ti, (fn, t) in enumerate(want):
             fp = os.path.join(frames, fn)
-            r = run([ffmpeg, '-y', '-nostdin', '-ss', '%.2f' % max(t, 0.0), '-i', vid,
+            r = run([ffmpeg, '-y', '-nostdin', '-hwaccel', 'cuda', '-ss', '%.2f' % max(t, 0.0), '-i', vid,
                      '-frames:v', '1', '-vf', 'scale=640:-2', fp])
             if os.path.exists(fp) and os.path.getsize(fp) > 0:
                 rep['samples'].append('frames/' + fn)

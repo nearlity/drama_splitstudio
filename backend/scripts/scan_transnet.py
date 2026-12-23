@@ -7,7 +7,9 @@ from transnetv2_pytorch.transnetv2_pytorch import TransNetV2
 base=sys.argv[2] if len(sys.argv)>2 else '.'
 vid=sys.argv[1]
 model=TransNetV2().eval()
-if torch.cuda.is_available(): model=model.cuda()
+if not torch.cuda.is_available():
+    print('FATAL: GPU 不可用（CUDA 未启用），本流程强制要求 GPU，不回退 CPU'); sys.exit(3)
+model=model.cuda()
 cmd=[find_ffmpeg(),
  '-i',vid,'-an','-vf','scale=48:27,showinfo','-f','rawvideo','-pix_fmt','rgb24','-']
 proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE)

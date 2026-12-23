@@ -1,7 +1,7 @@
 ﻿import json, os, sys, subprocess, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import db
-from pipeline_lib import find_ffmpeg
+from pipeline_lib import find_ffmpeg, gpu_err
 
 _here=os.path.join(os.path.dirname(os.path.abspath(__file__)),'scripts')
 SK=_here if os.path.isdir(_here) else r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts'
@@ -15,6 +15,12 @@ def main():
     def stage(n,a): return [PY,os.path.join(SK,n)]+a
     log=open(os.path.join(outdir,'scan.log'),'w',encoding='utf-8')
     log.write('runner=%s\nSK=%s\n'%(os.path.abspath(__file__),SK)); log.flush()
+    # GPU 预检：分片全流程必须 GPU，不可用直接报错（不回退 CPU）
+    gerr=gpu_err(exe)
+    if gerr:
+        log.write('GPU PRECHECK FAILED: %s\n'%gerr); log.flush()
+        db.set_source(sid,status='error',progress='GPU 环境不可用：%s'%gerr)
+        return
     try:
         # stage 0: GPU proxy 720p (persist, reuse if exists)
         proxy=os.path.join(outdir,'proxy_720p.mp4')
@@ -39,8 +45,9 @@ def main():
                 '-vf','scale_cuda=1280:-2','-c:v','h264_nvenc','-preset','p4','-cq','25','-c:a','aac',proxy],
                 stdout=log,stderr=subprocess.STDOUT)
             if not os.path.exists(proxy) or os.path.getsize(proxy)<100000:
-                log.write('GPU proxy failed, fallback CPU\n'); log.flush()
-                subprocess.run([exe,'-y','-i',video,'-vf','scale=1280:-2','-c:v','libx264','-crf','23','-preset','fast','-c:a','aac',proxy],stdout=log,stderr=subprocess.STDOUT)
+                log.write('NVENC proxy FAILED (GPU required, no CPU fallback)\n'); log.flush()
+                db.set_source(sid,status='error',progress='GPU 环境不可用：NVENC 代理转码失败（见 scan.log）')
+                log.close(); print('runner done',sid); return
         db.set_source(sid,proxy_path=proxy)
         # stage 1-3: analyze on PROXY（任一阶段失败则标 error，不再误标 ready）
         db.set_source(sid,status='scanning',progress='TransNetV2 切点检测 (吃720p代理)...')

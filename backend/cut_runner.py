@@ -4,7 +4,7 @@ import json, os, sys, subprocess, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
 import db
-from pipeline_lib import find_ffmpeg
+from pipeline_lib import find_ffmpeg, gpu_err
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, '..', 'data')
@@ -44,6 +44,11 @@ try:
         outdir = cfg.get('out_dir')
     os.makedirs(outdir, exist_ok=True)
     exe = find_ffmpeg()
+    gerr = gpu_err(exe)
+    if gerr:
+        state(running=False, finished=True, error='GPU 环境不可用：%s（导出强制要求 GPU，不回退 CPU）'%gerr)
+        print('cut aborted: %s' % gerr, flush=True)
+        sys.exit(0)
     results = []
     state(running=True, finished=False, stopped=False, done=0, total=len(segs), overall=0.0,
           msg='开始导出', lib_id=lid, outdir=outdir)
@@ -53,9 +58,9 @@ try:
         fp = os.path.join(outdir, tag + '.mp4')
         state(cur=tag, msg='切片 %s（%.1fs–%.1fs）' % (tag, sg['start'], sg['end']),
               done=i, overall=round(i / len(segs) * 100, 1))
-        r = subprocess.run([exe, '-y', '-nostdin', '-ss', '%.3f' % sg['start'], '-i', s['path'],
-                            '-t', '%.3f' % sg['dur'], '-c:v', 'libx264', '-crf', '18',
-                            '-preset', 'medium', '-c:a', 'aac', fp],
+        r = subprocess.run([exe, '-y', '-nostdin', '-hwaccel', 'cuda', '-ss', '%.3f' % sg['start'], '-i', s['path'],
+                            '-t', '%.3f' % sg['dur'], '-c:v', 'h264_nvenc', '-preset', 'p5', '-cq', '19',
+                            '-c:a', 'aac', fp],
                            capture_output=True, text=True, encoding='utf-8', errors='ignore')
         results.append({'case': tag, 'file': fp, 'rc': r.returncode})
         if r.returncode == 0 and lid:

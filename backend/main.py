@@ -1,6 +1,5 @@
 import json, os, sys, re, subprocess, threading, base64, tempfile, datetime, math, uuid, zipfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, r'C:\Users\nearl\.codebuddy\skills\video-split-selection\scripts')
 import db
 import auth
 from pipeline_lib import probe, find_ffmpeg
