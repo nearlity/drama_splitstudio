@@ -86,10 +86,12 @@ input[type=file]{width:100%}
 <div class=notice>扫描「⚙ 设置 → 外挂媒体资源目录」中配置的挂载媒体库，递归 3 层列出影片文件。勾选后登记进片源库（引用原路径，不搬运文件）；zip 会抽取视频到片源库。</div>
 <label>媒体库目录</label>
 <div style="display:flex;gap:8px"><select id=mDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
-<label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mOnlyNew onchange="renderMediaList()"> 只看未入库
+<div style="display:flex;align-items:center;gap:12px;margin-top:10px">
+<label style="display:flex;align-items:center;gap:6px;font-weight:400;margin:0"><input type=checkbox id=mOnlyNew onchange="renderMediaList()"> 只看未入库</label>
 <span style="flex:1"></span>
 <label style="display:flex;align-items:center;gap:6px;font-weight:400;margin:0"><input type=checkbox id=mAll onchange="mSelAll(this.checked)"> 全选</label>
-<div id=mList style="max-height:190px;overflow:auto;margin-top:8px"></div>
+</div>
+<div id=mList style="max-height:190px;overflow:auto;margin-top:6px"></div>
 <div style="margin-top:10px;font-size:12px;color:var(--text-muted)">已选 <b id=mSelN>0</b> 项（<span id=mDirHint>在「⚙ 设置」里维护外挂媒体资源目录</span>）</div>
 </div>
 <div class=modal-foot><button class=btn onclick="hideMask('mediaMask')">关闭</button><button class="btn primary" id=mImportBtn onclick="importMedia()">登记所选 → 片源库</button></div>
