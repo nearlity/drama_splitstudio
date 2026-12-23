@@ -38,15 +38,16 @@ background:var(--bg-hover);transition:.15s;white-space:nowrap;color:var(--text-p
 .btn.sm{padding:5px 10px;font-size:11px}
 .mask{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);display:none;place-items:start center;z-index:100;padding:60px 20px;overflow:auto}
 .mask.show{display:grid}
-.modal{width:480px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border-muted);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden}
-.modal-head{padding:18px 20px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px}
+.modal{width:480px;max-width:92vw;background:var(--bg-card);border:1px solid var(--border-muted);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden;
+display:flex;flex-direction:column;max-height:calc(100vh - 90px)}
+.modal-head{padding:14px 20px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px;flex:none}
 .modal-head .ic{width:30px;height:30px;border-radius:8px;background:var(--danger-bg);color:var(--danger);display:grid;place-items:center;font-size:16px}
 .modal-head h3{font-size:15px;font-weight:700;color:var(--text-bright)}
-.modal-body{padding:20px}
+.modal-body{padding:16px 20px;overflow-y:auto;flex:1;min-height:0}
 .modal-body p{font-size:13px;color:var(--text-muted);line-height:1.7}
 .filebox{background:var(--bg-inner);border:1px solid var(--border-color);border-radius:8px;padding:12px;margin:12px 0;font-size:12px;word-break:break-all}
 .filebox b{color:var(--text-bright)}
-.modal-foot{padding:14px 20px;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:10px}
+.modal-foot{padding:12px 20px;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:10px;flex:none;background:var(--bg-card)}
 .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
 .btn.danger:hover{filter:brightness(1.1);color:#fff}
 label{display:block;font-size:12px;color:var(--text-muted);margin:12px 0 4px}
@@ -85,8 +86,11 @@ input[type=file]{width:100%}
 <div class=notice>扫描「⚙ 设置 → 外挂媒体资源目录」中配置的挂载媒体库，递归 3 层列出影片文件。勾选后登记进片源库（引用原路径，不搬运文件）；zip 会抽取视频到片源库。</div>
 <label>媒体库目录</label>
 <div style="display:flex;gap:8px"><select id=mDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
-<label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mOnlyNew onchange="renderMediaList()"> 只看未入库</label>
-<div id=mList style="max-height:320px;overflow:auto;margin-top:8px"></div>
+<label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mOnlyNew onchange="renderMediaList()"> 只看未入库
+<span style="flex:1"></span>
+<button class="btn sm" onclick="mSelAll(1)">全选</button>
+<button class="btn sm" onclick="mSelAll(0)">全不选</button></label>
+<div id=mList style="max-height:190px;overflow:auto;margin-top:8px"></div>
 <div style="margin-top:10px;font-size:12px;color:var(--text-muted)">已选 <b id=mSelN>0</b> 项（<span id=mDirHint>在「⚙ 设置」里维护外挂媒体资源目录</span>）</div>
 </div>
 <div class=modal-foot><button class=btn onclick="hideMask('mediaMask')">关闭</button><button class="btn primary" id=mImportBtn onclick="importMedia()">登记所选 → 片源库</button></div>
@@ -269,6 +273,10 @@ function renderMediaSel(){
  const n=[...document.querySelectorAll('.mChk:checked')].length;
  $('mSelN').textContent=n;
  $('mImportBtn').disabled=!n;
+}
+function mSelAll(v){
+ document.querySelectorAll('.mChk').forEach(x=>x.checked=!!v);
+ renderMediaSel();
 }
 async function importMedia(){
  const paths=[...document.querySelectorAll('.mChk:checked')].map(x=>x.dataset.path);
