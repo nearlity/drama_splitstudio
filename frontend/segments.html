@@ -75,6 +75,7 @@ input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(1
 <div id=banner></div>
 <video id=player controls preload=metadata></video>
 <div id=editor></div>
+<div id=segstat class=meta style="margin-top:6px"></div>
 <div id=trimbox>
 <div id=trimruler></div>
 <div id=trimbar></div>
@@ -160,7 +161,19 @@ function renderList(){
   el.appendChild(d);
  });
 }
+function renderStats(){
+ const el=$('segstat');if(!el)return;
+ const dur=SRC&&SRC.dur||0;
+ let acc=0,all=0,nAcc=0;
+ for(const s of SEGS){all+=s.dur||0;if(s.accepted){acc+=s.dur||0;nAcc++}}
+ const pct=dur?(acc/dur*100).toFixed(1):'0.0';
+ el.innerHTML='分段统计：已采纳 <b style="color:var(--ok)">'+nAcc+' 段 '+acc.toFixed(1)+'s（'+pct+'%）</b>'
+  +' · 全部 '+SEGS.length+' 段 '+all.toFixed(1)+'s'
+  +' · 原片 '+dur.toFixed(1)+'s'
+  +'（未覆盖 '+Math.max(0,dur-all).toFixed(1)+'s）';
+}
 function renderEditor(){
+ renderStats();
  const box=$('editor');const s=SEGS[sel];
  if(!s){box.innerHTML='<span class=meta>未选中分段</span>';return}
  box.innerHTML=
@@ -283,7 +296,7 @@ function dragTrim(hd,k){
   const up=()=>{
    document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
    document.body.style.cursor='';
-   renderList();renderTL();renderTrimKeep();save();
+   renderList();renderTL();renderTrimKeep();save();renderStats();
    const v=$('player');v.pause();
    const s2=SEGS[sel];
    if(s2)v.currentTime=k?Math.max(0,s2.end-0.05):Math.max(0,s2.start);
@@ -351,7 +364,7 @@ function dragify(hd,k){
   const up=()=>{
    document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
    document.body.style.cursor='';
-   renderList();renderTL();renderTrimKeep();save();
+   renderList();renderTL();renderTrimKeep();save();renderStats();
    const v=$('player');v.pause();
    const s2=SEGS[sel];
    if(s2)v.currentTime=k?Math.max(0,s2.end-0.05):Math.max(0,s2.start);
