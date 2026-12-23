@@ -395,6 +395,10 @@ async def api_libcheck_start(req: Request):
     old=CHECKS.get(path)
     if old is not None: return {'running':True}
     ckd=check_dir(path); os.makedirs(ckd,exist_ok=True)
+    # 清掉上一轮的报告/进度，避免新检片被旧产物干扰（running+旧报告会让卡死守卫失效）
+    for f in ('report.json','progress.json','progress.txt'):
+        try: os.remove(os.path.join(ckd,f))
+        except OSError: pass
     db.set_check(path,os.path.basename(path),'running',ckd,'{}')
     env=dict(os.environ); env['PYTHONIOENCODING']='utf-8'
     p=subprocess.Popen([PY,os.path.join(ROOT,'libcheck.py'),path],stdout=open(os.path.join(ckd,'check.log'),'w',encoding='utf-8'),stderr=subprocess.STDOUT,env=env)
