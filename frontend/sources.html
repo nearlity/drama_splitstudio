@@ -88,8 +88,7 @@ input[type=file]{width:100%}
 <div style="display:flex;gap:8px"><select id=mDir style="flex:1"></select><button class="btn sm primary" onclick="scanMedia()">扫描</button></div>
 <label style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type=checkbox id=mOnlyNew onchange="renderMediaList()"> 只看未入库
 <span style="flex:1"></span>
-<button class="btn sm" onclick="mSelAll(1)">全选</button>
-<button class="btn sm" onclick="mSelAll(0)">全不选</button></label>
+<label style="display:flex;align-items:center;gap:6px;font-weight:400;margin:0"><input type=checkbox id=mAll onchange="mSelAll(this.checked)"> 全选</label>
 <div id=mList style="max-height:190px;overflow:auto;margin-top:8px"></div>
 <div style="margin-top:10px;font-size:12px;color:var(--text-muted)">已选 <b id=mSelN>0</b> 项（<span id=mDirHint>在「⚙ 设置」里维护外挂媒体资源目录</span>）</div>
 </div>
@@ -270,9 +269,12 @@ function renderMediaList(){
  renderMediaSel();
 }
 function renderMediaSel(){
- const n=[...document.querySelectorAll('.mChk:checked')].length;
+ const boxes=[...document.querySelectorAll('.mChk')];
+ const n=boxes.filter(x=>x.checked).length;
  $('mSelN').textContent=n;
  $('mImportBtn').disabled=!n;
+ const all=$('mAll');
+ if(all&&boxes.length)all.checked=n===boxes.length; // 子项全勾→表头勾上，否则取消
 }
 function mSelAll(v){
  document.querySelectorAll('.mChk').forEach(x=>x.checked=!!v);
