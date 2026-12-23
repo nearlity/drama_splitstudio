@@ -37,6 +37,13 @@ def add_source(path,name,fps,dur,w,h,audio,lib_id=None):
     if lib_id is not None:
         c.execute('UPDATE sources SET lib_id=? WHERE id=?',(lib_id,row['id'])); c.commit()
     c.close(); return row['id']
+def get_source_by_path(path):
+    c=conn()
+    r=c.execute('SELECT * FROM sources WHERE path=?',(path,)).fetchone()
+    if not r:
+        r=c.execute('SELECT * FROM sources WHERE path=?',(os.path.normpath(path),)).fetchone()
+    c.close()
+    return dict(r) if r else None
 def get_source(sid):
     c=conn(); r=c.execute('SELECT * FROM sources WHERE id=?',(sid,)).fetchone(); c.close()
     return dict(r) if r else None

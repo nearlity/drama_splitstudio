@@ -264,6 +264,15 @@ def main():
                    'dur': round(dp, 1) if dp else None, 'codec': tech.get('codec'),
                    'container': tech.get('container'), 'fail': lv.count('fail'), 'pending': lv.count('pending')}
         db.set_check(vid, name, verdict, ckd, json.dumps(summary, ensure_ascii=False))
+        # 检片顺带回填片源登记的分辨率/帧率/时长（本地识别登记时 probe 可能失败留空）
+        try:
+            src = db.get_source_by_path(vid)
+            if src and (not src.get('w') or not src.get('dur')):
+                db.set_source(src['id'], w=w or None, h=h or None,
+                              fps=round(fps, 3) if fps else None,
+                              dur=round(dp, 1) if dp else None)
+        except Exception:
+            pass
         prog('[3/3] 完成：判定 %s（%s）| 打回 %d / 待确认 %d' % (verdict, rep['verdict_cn'], lv.count('fail'), lv.count('pending')), frac=1.0)
         print('REPORT:' + os.path.join(ckd, 'report.json'), flush=True)
     except Exception as e:
