@@ -122,10 +122,36 @@ input[type=file]{width:100%}
 <div class=modal-foot><button class=btn onclick="hideMask('delMask2')">取消</button><button class="btn danger" id=d2Btn onclick="doHardDelete()">物理删除</button></div>
 </div></div>
 
+<div class=mask id=metaMask><div class=modal>
+<div class=modal-head><h3>✏️ 编辑片源信息</h3></div>
+<div class=modal-body>
+<div class=filebox><b id=metaFile>—</b></div>
+<label>显示名称（不改磁盘文件名，用于列表与片库展示）</label>
+<input id=metaTitle placeholder="如：触不可及 (2011)">
+<label>国家 / 地区</label>
+<input id=metaCountry placeholder="如：中国大陆 / 法国">
+<label>影片类型</label>
+<input id=metaGenre placeholder="如：剧情 / 悬疑；或 电影 / 电视剧">
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('metaMask')">取消</button><button class="btn primary" id=metaSaveBtn onclick="saveMeta()">保存</button></div>
+</div></div>
+
+<div class=mask id=renMask><div class=modal>
+<div class=modal-head><div class=ic style="background:var(--warn-bg);color:var(--warn)">🔤</div><h3>重命名（磁盘文件同步改名）</h3></div>
+<div class=modal-body>
+<p>当前文件：</p>
+<div class=filebox><b id=renOld>—</b></div>
+<label>新文件名（扩展名自动保留）</label>
+<input id=renInput spellcheck=false>
+<p style="margin-top:12px">⚠ 磁盘上的文件将直接重命名，登记路径同步更新。若新名称与其他文件冲突会被拒绝。</p>
+</div>
+<div class=modal-foot><button class=btn onclick="hideMask('renMask')">取消</button><button class="btn danger" id=renBtn onclick="doRename()">确认重命名</button></div>
+</div></div>
+
 <div class=toast id=toast></div>
 <script src="/api.js"></script>
 <script>
-let ITEMS=[],DEL_ID=null;
+let ITEMS=[],DEL_ID=null,META_ID=null,REN_ID=null;
 const $=id=>document.getElementById(id);
 const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const fmt=t=>{if(!t)return'—';const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+(s<10?'0':'')+s};
@@ -143,11 +169,17 @@ async function load(){
   const th=s.exists?'<img src="/api/thumb?path='+encodeURIComponent(s.path)+'" loading=lazy>':'文件缺失';
   const libs=s.libs&&s.libs.length?s.libs.map(l=>'<span class="pill purple">'+esc(l.name)+'</span>').join(''):'<span class="pill mute">未关联片库</span>';
   const existBadge=s.exists?'<span class="pill ok"><span class=dot></span>文件正常</span>':'<span class="pill bad"><span class=dot></span>文件缺失</span>';
+  const meta=[s.country?'<span class="pill mute">'+esc(s.country)+'</span>':'',s.genre?'<span class="pill purple">'+esc(s.genre)+'</span>':''].join('');
+  const disp=s.title||s.name;
   d.innerHTML='<div class=src-thumb>'+th+'</div>'
-   +'<div class=src-body><div class=src-name>'+esc(s.name)+'</div>'
+   +'<div class=src-body><div class=src-name>'+esc(disp)+'</div>'
+   +'<div class=src-file>'+esc(s.name)+(s.title?('（显示名：'+esc(s.title)+'）'):'')+'</div>'
    +'<div class=src-file>'+esc(s.path)+'</div>'
-   +'<div class=src-badges>'+existBadge+'<span class="pill mute">'+gb(s.size)+'</span>'+(s.dur?'<span class="pill mute">'+fmt(s.dur)+'</span>':'')+libs+'</div></div>'
-   +'<div class=src-actions><button class="btn sm warn" onclick="delStart('+s.id+')">🗑 删除</button></div>';
+   +'<div class=src-badges>'+existBadge+'<span class="pill mute">'+gb(s.size)+'</span>'+(s.dur?'<span class="pill mute">'+fmt(s.dur)+'</span>':'')+meta+libs+'</div></div>'
+   +'<div class=src-actions>'
+   +'<button class="btn sm" onclick="editMetaStart('+s.id+')">✏️ 信息</button>'
+   +'<button class="btn sm" onclick="renameStart('+s.id+')">🔤 重命名</button>'
+   +'<button class="btn sm warn" onclick="delStart('+s.id+')">🗑 删除</button></div>';
   el.appendChild(d);
  }
 }
@@ -250,6 +282,48 @@ async function importMedia(){
   if(j.skipped.length)toast('跳过：'+j.skipped.slice(0,3).join('；'));
  }catch(e){toast('导入失败：'+e.message)}
  $('mImportBtn').disabled=false;
+}
+// ---------- 编辑信息 / 重命名 ----------
+function editMetaStart(id){
+ const s=ITEMS.find(x=>x.id===id);if(!s)return;
+ META_ID=id;
+ $('metaTitle').value=s.title||'';$('metaCountry').value=s.country||'';$('metaGenre').value=s.genre||'';
+ $('metaFile').textContent=s.name;
+ $('metaMask').classList.add('show');
+}
+async function saveMeta(){
+ if(META_ID==null)return;
+ $('metaSaveBtn').disabled=true;
+ try{
+  await ssJson('/api/sources/'+META_ID+'/meta',{method:'PUT',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({title:$('metaTitle').value,country:$('metaCountry').value,genre:$('metaGenre').value})});
+  hideMask('metaMask');toast('信息已保存');load();
+ }catch(e){toast('保存失败：'+e.message)}
+ $('metaSaveBtn').disabled=false;
+}
+function renameStart(id){
+ const s=ITEMS.find(x=>x.id===id);if(!s)return;
+ REN_ID=id;
+ $('renOld').textContent=s.name;
+ $('renInput').value=s.name;
+ $('renMask').classList.add('show');
+ const stem=s.name.replace(/\.[^.]+$/,'');
+ const inp=$('renInput');
+ setTimeout(()=>{inp.focus();inp.setSelectionRange(0,stem.length)},50);
+}
+async function doRename(){
+ if(REN_ID==null)return;
+ const s=ITEMS.find(x=>x.id===REN_ID);
+ const nn=$('renInput').value.trim();
+ if(!nn||nn===s.name){hideMask('renMask');return}
+ $('renBtn').disabled=true;
+ try{
+  const j=await ssJson('/api/sources/'+REN_ID+'/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({new_name:nn})});
+  toast('已重命名（磁盘文件同步改名）');
+  hideMask('renMask');
+  load();
+ }catch(e){toast('重命名失败：'+e.message)}
+ $('renBtn').disabled=false;REN_ID=null;
 }
 // ---------- 删除（二次弹窗 → 物理删除） ----------
 function delStart(id){

@@ -10,6 +10,10 @@ def migrate():
     c.execute('CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, ts TEXT, username TEXT, action TEXT, detail TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS lib_sources(lib_id INT, src_id INT, PRIMARY KEY(lib_id,src_id))')
     c.execute('CREATE TABLE IF NOT EXISTS clips(id INTEGER PRIMARY KEY, lib_id INT, src_id INT, path TEXT UNIQUE, tag TEXT, start REAL, end REAL, dur REAL, size INT, created_at TEXT)')
+    # 迁移：片源元数据列（标题/国家/影片类型）
+    for col,ddl in (('title','TEXT DEFAULT ""'),('country','TEXT DEFAULT ""'),('genre','TEXT DEFAULT ""')):
+        cols=[x[1] for x in c.execute('PRAGMA table_info(sources)')]
+        if col not in cols: c.execute('ALTER TABLE sources ADD COLUMN %s %s'%(col,ddl))
     # 迁移：旧 sources.lib_id 单向归属 → lib_sources 关联表
     for r in c.execute('SELECT id,lib_id FROM sources WHERE lib_id IS NOT NULL').fetchall():
         try:
@@ -181,3 +185,11 @@ def delete_clip(cid):
 def max_clip_index():
     c=conn(); r=c.execute('SELECT MAX(CAST(substr(tag,5) AS INT)) m FROM clips').fetchone(); c.close()
     return (r['m'] or 0)
+def update_source_meta(sid,title,country,genre):
+    c=conn()
+    c.execute('UPDATE sources SET title=?,country=?,genre=? WHERE id=?',(title,country,genre,sid))
+    c.commit(); c.close()
+def rename_source_path(sid,new_path,new_name):
+    c=conn()
+    c.execute('UPDATE sources SET path=?,name=? WHERE id=?',(new_path,new_name,sid))
+    c.commit(); c.close()

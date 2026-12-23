@@ -196,7 +196,15 @@ function save(){
  },250);
 }
 function applyT(k,t){setT(sel,k,t);renderList();renderTL();renderTrimKeep();renderEditor();save()}
-function nudge(k,d){const s=SEGS[sel];if(!s)return;setT(sel,k,(k?s.end:s.start)+d);renderList();renderTL();renderTrimKeep();renderEditor();save()}
+function nudge(k,d){
+ const s=SEGS[sel];if(!s)return;
+ setT(sel,k,(k?s.end:s.start)+d);
+ renderList();renderTL();renderTrimKeep();renderEditor();save();
+ // 编辑起点/终点时：自动暂停 + 画面同步到段的最后一帧（终点）或第一帧（起点）
+ const v=$('player');v.pause();
+ const ns=SEGS[sel];
+ v.currentTime=k?Math.max(0,ns.end-0.05):Math.max(0,ns.start);
+}
 function playSeg(){const s=SEGS[sel];if(!s)return;$('player').currentTime=Math.max(0,s.start);$('player').play()}
 async function setAcc(i,a){
  const s=SEGS[i];if(!s)return;
@@ -276,6 +284,9 @@ function dragTrim(hd,k){
    document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
    document.body.style.cursor='';
    renderList();renderTL();renderTrimKeep();save();
+   const v=$('player');v.pause();
+   const s2=SEGS[sel];
+   if(s2)v.currentTime=k?Math.max(0,s2.end-0.05):Math.max(0,s2.start);
   };
   document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
  };
@@ -341,6 +352,9 @@ function dragify(hd,k){
    document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
    document.body.style.cursor='';
    renderList();renderTL();renderTrimKeep();save();
+   const v=$('player');v.pause();
+   const s2=SEGS[sel];
+   if(s2)v.currentTime=k?Math.max(0,s2.end-0.05):Math.max(0,s2.start);
   };
   document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
  };

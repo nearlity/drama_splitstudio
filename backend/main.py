@@ -647,5 +647,35 @@ def api_source_del(sid: int, hard: int = 0):
             return JSONResponse({'error':'文件删除失败：%s'%str(e)[:150]},status_code=500)
     db.delete_source(sid)
     return {'deleted':True,'hard':bool(hard),'path':p}
+@app.put('/api/sources/{sid}/meta')
+async def api_source_meta(sid: int, req: Request):
+    s=db.get_source(sid)
+    if not s: return JSONResponse({'error':'not found'},status_code=404)
+    b=await req.json()
+    db.update_source_meta(sid,(b.get('title') or '').strip(),(b.get('country') or '').strip(),(b.get('genre') or '').strip())
+    return {'updated':True}
+@app.post('/api/sources/{sid}/rename')
+async def api_source_rename(sid: int, req: Request):
+    # 物理重命名：磁盘文件直接改名，登记路径同步更新
+    s=db.get_source(sid)
+    if not s: return JSONResponse({'error':'not found'},status_code=404)
+    b=await req.json()
+    new_name=(b.get('new_name') or '').strip()
+    if not new_name or new_name in ('.','..') or any(x in new_name for x in '\\/:*?"<>|'):
+        return JSONResponse({'error':'文件名不合法'},status_code=400)
+    old_ext=os.path.splitext(s['path'])[1].lower()
+    if os.path.splitext(new_name)[1].lower()!=old_ext:
+        new_name+=old_ext  # 保持扩展名不变
+    d=os.path.dirname(s['path'])
+    new_path=os.path.join(d,new_name)
+    if _normcase(new_path)!=_normcase(s['path']) and os.path.exists(new_path):
+        return JSONResponse({'error':'目标文件名已存在：%s'%new_name},status_code=400)
+    try:
+        os.rename(s['path'],new_path)
+    except OSError as e:
+        return JSONResponse({'error':'重命名失败：%s'%str(e)[:150]},status_code=500)
+    db.rename_source_path(sid,new_path,new_name)
+    db.audit(req.state.user['username'],'source_rename','%s -> %s'%(os.path.basename(s['path']),new_name))
+    return {'renamed':True,'path':new_path,'name':new_name}
 
 app.mount('/', StaticFiles(directory=os.path.join(ROOT,'..','frontend'),html=True), name='ui')
