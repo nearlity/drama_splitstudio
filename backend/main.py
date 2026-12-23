@@ -161,7 +161,7 @@ async def api_media_import(req: Request):
     reg={_normcase(s['path']) for s in db.list_all_sources()}
     added,skipped,extracted,new_ids=0,[],0,[]
     for p in paths:
-        p=str(p)
+        p=os.path.normpath(str(p))
         if not os.path.exists(p): skipped.append(p+' (文件不存在)'); continue
         ext=os.path.splitext(p)[1].lower()
         if ext=='.zip':
@@ -268,7 +268,7 @@ async def api_identify(req: Request):
 import re as _re
 @app.post('/api/analyze')
 async def api_analyze(req: Request):
-    b=await req.json(); video=b['path']
+    b=await req.json(); video=os.path.normpath(b['path'])
     if not os.path.exists(video): return JSONResponse({'error':'not found'},status_code=404)
     exe=find_ffmpeg(); info=probe(video,exe)
     sid=db.add_source(video,os.path.basename(video),info['fps'],info['dur'],info['w'],info['h'],json.dumps(info['audio']))
@@ -387,7 +387,7 @@ def api_export(sid: int):
     return FileResponse(zfp,media_type='application/zip',filename='split_export_src%d.zip'%sid)
 @app.post('/api/libcheck')
 async def api_libcheck_start(req: Request):
-    b=await req.json(); path=b.get('path','')
+    b=await req.json(); path=os.path.normpath(b.get('path',''))
     if not os.path.exists(path): return JSONResponse({'error':'file not found'},status_code=404)
     old=CHECKS.get(path)
     if old is not None and old.poll() is not None:
@@ -553,6 +553,7 @@ def _unique_dest(directory,filename):
         if not os.path.exists(fp): return fp
         i+=1
 def _register_video(fp,lib_id):
+    fp=os.path.normpath(fp)
     info={'fps':None,'dur':None,'w':None,'h':None,'audio':[]}
     try:
         exe=find_ffmpeg(); info=probe(fp,exe)

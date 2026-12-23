@@ -605,10 +605,13 @@ async function pollCheck(i,enc){
  if(CHK_LOOP[s.path])return; CHK_LOOP[s.path]=1;
  try{
   let j;
+  let grace=0;
   while(true){
    try{ j=await ssJson('/api/libcheck/status?path='+enc); }
    catch(e){ POLL[s.path]=null; if($('sbd_'+i))$('sbd_'+i).innerHTML=badgesHtml(i); return }
-   if(!j.running)break;
+   // running=false 但 verdict 仍是 running：子进程刚退出、db 还没写终值，宽限轮询等待
+   if(!j.running && j.verdict!=='running')break;
+   if(!j.running){grace++;if(grace>10)break}
    const st=j.pstate||null;
    const msg=(st&&st.msg?st.msg.replace(/^\[[^\]]*\]\s*/,''):(j.progress||'检测中…').replace(/^\[[^\]]*\]\s*/,''));
    POLL[s.path]={pct:(st&&st.overall!=null)?st.overall:(st&&st.ind?50:0),text:msg};
